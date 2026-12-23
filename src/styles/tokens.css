@@ -1,0 +1,77 @@
+/* ==========================================================================
+   Design Tokens — Obsidian + Electric Lime / Mint (Dark Default / Light Mode)
+   Inspired by Tech Minimalist architecture (#4) + Bold Dev Editorial (#1/#2)
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --font-display: var(--font-space-grotesk), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Layout Metrics */
+  --sidebar-width: 84px;
+  --container-max: 1120px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 9999px;
+
+  /* Easing */
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Default (Dark Theme — Obsidian Ink) */
+  --bg-primary: #0d0f0c;
+  --bg-surface: #151914;
+  --bg-surface-elevated: #1b2019;
+  --bg-surface-hover: #21281f;
+  --bg-glass: rgba(13, 15, 12, 0.78);
+
+  --border-subtle: rgba(244, 245, 240, 0.09);
+  --border-strong: rgba(244, 245, 240, 0.18);
+  --border-accent: rgba(200, 241, 53, 0.42);
+
+  --accent-primary: #c8f135;
+  --accent-primary-fg: #0d0f0c;
+  --accent-secondary: #7cf0b0;
+  --accent-highlight-bg: #c8f135;
+  --accent-highlight-fg: #0d0f0c;
+  --accent-glow: rgba(200, 241, 53, 0.14);
+  --accent-mint-glow: rgba(124, 240, 176, 0.12);
+
+  --text-primary: #f4f5f0;
+  --text-secondary: #a5aba0;
+  --text-muted: #6f776a;
+
+  --shadow-card: 0 20px 50px -20px rgba(0, 0, 0, 0.7);
+  --shadow-tactile: 4px 4px 0px #c8f135;
+  --grid-dot: rgba(244, 245, 240, 0.06);
+}
+
+.light {
+  --bg-primary: #faf9f5;
+  --bg-surface: #f1efe8;
+  --bg-surface-elevated: #ffffff;
+  --bg-surface-hover: #e7e4da;
+  --bg-glass: rgba(250, 249, 245, 0.84);
+
+  --border-subtle: rgba(20, 22, 13, 0.11);
+  --border-strong: rgba(20, 22, 13, 0.24);
+  --border-accent: rgba(20, 22, 13, 0.48);
+
+  --accent-primary: #14160d;
+  --accent-primary-fg: #faf9f5;
+  --accent-secondary: #15803d;
+  --accent-highlight-bg: #d8f558;
+  --accent-highlight-fg: #14160d;
+  --accent-glow: rgba(200, 241, 53, 0.28);
+  --accent-mint-glow: rgba(124, 240, 176, 0.22);
+
+  --text-primary: #14160d;
+  --text-secondary: #4e5448;
+  --text-muted: #767d6f;
+
+  --shadow-card: 0 18px 40px -22px rgba(20, 22, 13, 0.18);
+  --shadow-tactile: 4px 4px 0px #14160d;
+  --grid-dot: rgba(20, 22, 13, 0.08);
+}

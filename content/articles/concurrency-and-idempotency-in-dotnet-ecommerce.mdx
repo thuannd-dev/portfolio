@@ -1,0 +1,64 @@
+---
+title: "Preventing Overselling & Race Conditions in .NET E-commerce with UPDLOCK, Serializable Isolation & Idempotent Retries"
+summary: "Lessons from architecting concurrent eyewear checkout flows in ASP.NET Core 9 and SQL Server—stopping double-redeemed vouchers, inventory overselling, and duplicate retry orders."
+publishedAt: "2026-07-18"
+tags:
+  - ".NET"
+  - "SQL Server"
+  - "Clean Architecture"
+  - "Concurrency"
+featured: true
+---
+
+## When Happy-Path EF Core Code Fails Under Load
+
+In local single-user testing, a standard checkout handler looks completely harmless:
+
+1. Load product SKU from SQL Server (`stock = 1`).
+2. Verify `stock >= requestedQuantity`.
+3. Decrement `stock` and save the order.
+
+Now send two simultaneous checkout requests for that last frame. Under SQL Server's default `READ COMMITTED` isolation, both transactions read `stock = 1`, both pass validation, and both commit—leaving you with an oversold order. Promotions with a strict redemption cap (e.g., *"First 50 customers"*) suffer from the exact same race condition.
+
+## 1. Row-Level Pessimistic Locking with `UPDLOCK`
+
+For hot inventory rows where conflicts are expected during flash sales or limited frame drops, **pessimistic row-level locking** prevents wasted rollback loops. Inside an explicit database transaction, lock only the targeted SKU rows using `WITH (UPDLOCK, ROWLOCK)`—always sorted deterministically by ID to avoid circular deadlocks:
+
+```csharp
+var orderedVariantIds = command.Items
+    .Select(i => i.VariantId)
+    .Distinct()
+    .OrderBy(id => id)
+    .ToArray();
+
+await using var tx = await dbContext.Database.BeginTransactionAsync(ct);
+
+// Lock targeted inventory rows in deterministic order to prevent deadlocks
+var variants = await dbContext.ProductVariants
+    .FromSqlRaw(
+        """
+        SELECT * FROM ProductVariants WITH (UPDLOCK, ROWLOCK)
+        WHERE Id IN (SELECT value FROM OPENJSON({0}))
+        ORDER BY Id
+        """,
+        JsonSerializer.Serialize(orderedVariantIds))
+    .ToListAsync(ct);
+```
+
+## 2. Protecting Promotional Quotas with `Serializable` Isolation
+
+When validating whether a coupon's global usage count has reached its cap (`COUNT(*) < MaxRedemptions`), row-level locks on existing redemption rows aren't enough—another transaction could insert a new redemption row simultaneously (*phantom read*).
+
+Wrapping the voucher quota check + redemption insert in a short, tightly scoped **`IsolationLevel.Serializable`** transaction guarantees exact enforcement of promotional limits without holding locks across unrelated payment or Cloudinary calls.
+
+## 3. Idempotent Retry Against Network Timeouts
+
+Concurrency isn't the only hazard: mobile clients frequently retry a `POST /orders` request when a cellular drop hides the HTTP `201 Created` response. Pairing a unique `Idempotency-Key` constraint with your **MediatR** command pipeline ensures retried requests return the original committed order instead of deducting inventory twice.
+
+<Callout type="note" title="Keep Critical Transactions Short">
+  Never call external HTTP APIs (payment gateways, email providers, Cloudinary uploads) while holding a SQL Server UPDLOCK or Serializable transaction. Complete external validation first, keep the DB transaction strictly to atomic invariant checks + writes, and dispatch side effects asynchronously.
+</Callout>
+
+## Summary
+
+Reliable e-commerce backends combine **Clean Architecture & Result-pattern validation** at the application layer with **explicit SQL concurrency primitives** (`UPDLOCK`, `Serializable`, composite EF Core indexes, and idempotency keys) at the database layer.

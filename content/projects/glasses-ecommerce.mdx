@@ -1,0 +1,124 @@
+---
+title: "Glasses E-commerce Platform"
+tagline: "DDD & Clean Architecture eyewear platform with pessimistic concurrency, GHN/VNPay & Azure OIDC CI/CD"
+summary: "Specialized eyewear e-commerce platform supporting standard, prescription lens, and pre-order workflows—engineered with DDD, CQRS (MediatR), SQL Server UPDLOCK row-level locking, Serializable promotion isolation, UUIDv7 idempotent retries, and zero-downtime GitHub Actions OIDC deployments."
+category: "Full-Stack · Backend Architecture"
+year: "2026"
+role: "Team Leader, Backend & DevOps"
+timeline: "01/2026 — 06/2026"
+featured: true
+order: 2
+coverImage: "/images/glasses-ecommerce-preview.png"
+coverAlt: "Glasses E-commerce Platform showcase featuring eyewear catalog and prescription order checkout workflow"
+highlightMetric: "UPDLOCK · Serializable · Azure OIDC CI/CD"
+techStack:
+  - "ASP.NET Core 9.0"
+  - "EF Core 9"
+  - "DDD & Clean Architecture"
+  - "CQRS / MediatR"
+  - "SQL Server"
+  - "React 19 / TypeScript"
+  - "MobX & React Query"
+  - "VNPay & GHN APIs"
+  - "Docker Compose"
+  - "GitHub Actions / Azure OIDC"
+githubUrl: "https://github.com/thuannd-dev/glasses-ecommerce"
+liveUrl: "https://glasses-ecommerce.azurewebsites.net/"
+---
+
+## Overview & Problem
+
+Eyewear e-commerce carries rich domain invariants beyond standard retail catalogs: orders span **ready-stock frames**, **custom prescription lenses with coatings** (`FrameLensCompatibility`, `PrescriptionDetail`, `LensCoatingOption`), and **mixed regular + pre-order carts**, combined with quota-limited vouchers, **VNPay** payments, and **GHN (Giao Hàng Nhanh)** logistics webhooks.
+
+As **Team Leader, Backend & DevOps Engineer**, I architected the 5-layer **DDD + Clean Architecture** backend (`Domain`, `Application`, `Infrastructure`, `Persistence`, `API`) to protect inventory and promotional quotas under concurrent traffic while automating unified React + .NET deployments to **Azure App Service**.
+
+<MetricGrid
+  items={[
+    { label: "Domain Model", value: "26+ Entities", detail: "Frames, lenses, prescriptions, stock, refunds" },
+    { label: "Inventory Lock", value: "UPDLOCK", detail: "Parameterized row-level SQL locking" },
+    { label: "Retry Safety", value: "UUIDv7", detail: "Idempotent execution strategy recovery" },
+    { label: "CI/CD Security", value: "Azure OIDC", detail: "Short-lived JWT auth, zero publish secrets" }
+  ]}
+/>
+
+## Architecture Overview
+
+<ArchitectureFlow
+  steps={[
+    { title: "React 19 + Vite Client", detail: "TypeScript, Tailwind v4, MUI, MobX, React Query & Zod forms" },
+    { title: "ASP.NET Core 9 API", detail: "Identity auth, custom policies, Scalar OpenAPI & GHN/VNPay webhooks" },
+    { title: "MediatR CQRS Handlers", detail: "FluentValidation pipeline, Result<T> errors & selective IgnoreAutoIncludes" },
+    { title: "SQL Server Transactions", detail: "EF Core indexes, UPDLOCK, Serializable isolation & idempotent retry" }
+  ]}
+/>
+
+## Real Implementation Highlights
+
+### 1. Parameterized Row-Level Pessimistic Locking (`StockQueryExtensions.cs`)
+
+During checkout, both frame variants *and* prescription lens variants must be locked inside the active transaction so concurrent buyers cannot oversell the final unit. Using a dedicated EF Core extension keeps parameterized `WITH (UPDLOCK)` queries reusable and SQL-injection safe across checkout and staff order handlers:
+
+```csharp
+internal static Task<List<Stock>> GetStocksWithLockAsync(
+    this AppDbContext context,
+    IEnumerable<Guid> variantIds,
+    CancellationToken ct = default)
+{
+    ArgumentNullException.ThrowIfNull(variantIds);
+    List<Guid> ids = variantIds.Distinct().ToList();
+    if (ids.Count == 0)
+        return Task.FromResult(new List<Stock>());
+
+    string paramList = string.Join(", ", ids.Select((_, i) => $"@p{i}"));
+    object[] sqlParams = ids
+        .Select((id, i) => (object)new SqlParameter($"@p{i}", id))
+        .ToArray();
+
+    return context.Stocks
+        .FromSqlRaw(
+            $"SELECT * FROM Stocks WITH (UPDLOCK) WHERE ProductVariantId IN ({paramList})",
+            sqlParams)
+        .ToListAsync(ct);
+}
+```
+
+### 2. Idempotent Retry + Serializable Checkout (`Checkout.cs`)
+
+To keep SQL locks short and resilient against transient cloud network drops, external **GHN shipping fee calculation** executes *before* opening the database transaction, while an upfront **UUIDv7** `orderId` makes EF Core's execution-strategy retries safely idempotent:
+
+```csharp
+// Generate UUIDv7 upfront so post-commit transient retries never duplicate the order
+Guid orderId = Guid.CreateVersion7(TimeProvider.System.GetUtcNow());
+
+// Pre-calculate GHN shipping fee OUTSIDE the transaction to avoid holding DB locks
+decimal precalculatedShippingFee = await ghnService.CalculateShippingFeeAsync(
+    dto.DistrictId, dto.WardCode, 200, estimatedTotalAmount);
+
+Result<Guid> transactionResult = await context.Database
+    .CreateExecutionStrategy().ExecuteAsync<Result<Guid>>(async () =>
+{
+    context.ChangeTracker.Clear();
+
+    // Idempotent recovery: if prior attempt committed before connection drop, return cleanly
+    if (await context.Orders.AnyAsync(o => o.Id == orderId, ct))
+        return Result<Guid>.Success(orderId);
+
+    // Serializable prevents phantom reads on promotion usage CountAsync + insert
+    await using IDbContextTransaction transaction =
+        await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+
+    // Lock both frame stocks and prescription lens stocks via UPDLOCK
+    _ = await context.GetStocksWithLockAsync(variantIds, ct);
+    if (lensVariantIds.Count > 0)
+        _ = await context.GetStocksWithLockAsync(lensVariantIds, ct);
+    // ... validate stock/promotions, reserve inventory, persist order & commit
+});
+```
+
+### 3. Unified CI/CD & Passwordless Azure OIDC Deployment
+
+In `.github/workflows/main_glasses-ecommerce.yml`, every pull request validates both the **React 19 + Vite** bundle and **`.NET 9` Release** build, while merges to `main` publish a unified artifact and deploy to **Azure App Service** via `azure/login@v2` **OIDC (`id-token: write`)**—eliminating static publish credentials completely.
+
+<Callout type="tip" title="Query Performance Tuning">
+  Beyond explicit EF Core indexing on catalog and order queries, selectively applying IgnoreAutoIncludes() on heavy read projections eliminated unnecessary join chains and kept order reporting endpoints crisp.
+</Callout>

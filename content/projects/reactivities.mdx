@@ -1,0 +1,118 @@
+---
+title: "Reactivities"
+tagline: "Real-time social activities & community event management platform"
+summary: "Full-stack social events platform engineered with 5-layer Clean Architecture, CQRS (MediatR), SignalR live comment hubs, resource-based host authorization, and a React frontend separating server cache (TanStack Query) from UI state (MobX)."
+category: "Full-Stack · Web Application"
+year: "2026"
+role: "Full-Stack Developer"
+timeline: "09/2025 — 01/2026"
+featured: true
+order: 3
+coverImage: "/images/reactivities-preview.png"
+coverAlt: "Reactivities social activities management platform displaying event feed, attendee list, and live comments"
+highlightMetric: "5-Layer Clean Arch · SignalR Real-Time"
+techStack:
+  - "ASP.NET Core 9.0"
+  - "EF Core 9"
+  - "Clean Architecture"
+  - "CQRS / MediatR"
+  - "SignalR"
+  - "ASP.NET Identity"
+  - "FluentValidation"
+  - "TanStack React Query"
+  - "MobX"
+  - "Material-UI"
+  - "Cloudinary"
+githubUrl: "https://github.com/thuannd-dev/Reactivities"
+---
+
+## Overview & Problem
+
+**Reactivities** is a full-stack community platform enabling users to create, manage, and join social events with real-time group discussions, Cloudinary profile photo workflows, and strict host-level edit permissions.
+
+The backend strictly enforces **5-layer Clean Architecture** (`Domain`, `Application`, `Infrastructure`, `Persistence`, `API`) with **CQRS (MediatR)**, while the React client cleanly decouples **server state** (TanStack React Query) from **client UI state** (MobX).
+
+<MetricGrid
+  items={[
+    { label: "Backend Layers", value: "5-Layer", detail: "Strict Clean Architecture dependency flow" },
+    { label: "Live Sync", value: "SignalR", detail: "Activity-scoped WebSocket comment groups" },
+    { label: "State Split", value: "RQ + MobX", detail: "Clean server cache vs. UI filter state" },
+    { label: "Media Pipeline", value: "Cloudinary", detail: "Managed profile & activity photo uploads" }
+  ]}
+/>
+
+## Architecture Overview
+
+<ArchitectureFlow
+  steps={[
+    { title: "React + MUI Client", detail: "TanStack React Query (server cache) + MobX (UI filters)" },
+    { title: "ASP.NET Core 9 & SignalR", detail: "REST endpoints + CommentHub WebSocket groups" },
+    { title: "MediatR CQRS Pipeline", detail: "ValidationBehavior + Result<T> error propagation" },
+    { title: "EF Core & Security", detail: "IsHostRequirement handler + relational persistence + Cloudinary" }
+  ]}
+/>
+
+## Real Implementation Highlights
+
+### 1. Real-Time Activity Discussion Hub
+
+In `API/SignalR/CommentHub.cs`, each activity creates an isolated SignalR group keyed by `activityId`. When a user joins an event detail page, `OnConnectedAsync` subscribes their connection and immediately streams existing comments via MediatR, while `SendComment` persists and broadcasts new messages to every attendee in real time:
+
+```csharp
+public class CommentHub(IMediator mediator) : Hub
+{
+    public async Task SendComment(AddComment.Command command)
+    {
+        var comment = await mediator.Send(command);
+        await Clients.Group(command.ActivityId).SendAsync("ReceiveComment", comment.Value);
+    }
+
+    public override async Task OnConnectedAsync()
+    {
+        var httpContext = Context.GetHttpContext()
+            ?? throw new HubException("HttpContext is null");
+        var activityId = httpContext.Request.Query["activityId"];
+
+        if (string.IsNullOrEmpty(activityId))
+            throw new HubException("No activity with this id");
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, activityId!);
+        var result = await mediator.Send(new GetComments.Query { ActivityId = activityId! });
+        await Clients.Caller.SendAsync("LoadComments", result.Value);
+    }
+}
+```
+
+### 2. Resource-Based Host Authorization
+
+In `Infrastructure/Security/IsHostRequirement.cs`, editing or cancelling an event checks **per-resource ownership** rather than static roles. A custom ASP.NET Core `AuthorizationHandler` extracts the route `id` and verifies host membership with a lightweight `AsNoTracking()` lookup:
+
+```csharp
+public class IsHostRequirementHandler(
+    AppDbContext dbContext,
+    IHttpContextAccessor httpContextAccessor)
+    : AuthorizationHandler<IsHostRequirement>
+{
+    protected override async Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        IsHostRequirement requirement)
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId == null) return;
+
+        if (httpContextAccessor.HttpContext?.GetRouteValue("id") is not string activityId)
+            return;
+
+        var attendee = await dbContext.ActivityAttendees
+            .AsNoTracking()
+            .SingleOrDefaultAsync(x => x.ActivityId == activityId && x.UserId == userId);
+
+        if (attendee is { IsHost: true })
+            context.Succeed(requirement);
+    }
+}
+```
+
+### 3. Automatic MediatR Validation Pipeline (`ValidationBehavior.cs`)
+
+Every CQRS command flows through a generic `IPipelineBehavior<TRequest, TResponse>` that resolves any registered **FluentValidation** validator automatically before reaching the handler—paired with typed **`Result<T>`** responses and clean API error mapping.

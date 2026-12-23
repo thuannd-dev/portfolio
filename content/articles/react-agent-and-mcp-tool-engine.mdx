@@ -1,0 +1,70 @@
+---
+title: "Architecting a Production ReAct Agent & MCP Tool Engine with Runtime Guardrails"
+summary: "How to move ReAct agents beyond fragile demos using two-stage dynamic skill activation, MCP JSON-RPC tool discovery with TTL caching, error-filtered memory, and SSE streaming."
+publishedAt: "2026-05-28"
+tags:
+  - "Agentic AI"
+  - "MCP"
+  - "FastAPI"
+  - "LangChain"
+featured: false
+---
+
+## Why Naive Agent Loops Fail in Enterprise Environments
+
+Giving an LLM 30+ tools in a single system prompt and letting it loop freely breaks down quickly in production:
+
+- **Tool Overload:** Stuffing 32+ schemas into every prompt inflates token cost and degrades tool-selection accuracy.
+- **Runaway Loops:** A single malformed tool parameter can cause an agent to repeat the same failing call until timeout.
+- **Context Poisoning:** Saving raw stack traces or failed JSON payloads into conversation memory degrades future turns in the same session.
+
+## 1. Two-Stage Dynamic Skill Activation
+
+Instead of exposing all tools and domain instructions upfront, group capabilities into modular **Skills** (e.g., *Impact Analysis*, *IT/UT Spec Review*, *Diagram Generation*).
+
+In Stage 1, a lightweight router activates only the 1–2 skills relevant to the user's request. Stage 2 injects those specific instructions and tool schemas into the **ReAct AgentExecutor**—sharpening tool precision while slashing prompt size.
+
+## 2. Dynamic MCP Tool Discovery with TTL Caching
+
+Supporting external **Model Context Protocol (MCP)** servers via JSON-RPC lets teams plug in new enterprise connectors without redeploying the agent core. To keep latency low, cache discovered tool definitions per MCP server with a bounded TTL:
+
+```python
+import time
+from dataclasses import dataclass
+
+@dataclass
+class CachedToolCatalog:
+    tools: list[dict]
+    expires_at: float
+
+class McpToolRegistry:
+    def __init__(self, ttl_seconds: int = 300):
+        self._ttl = ttl_seconds
+        self._cache: dict[str, CachedToolCatalog] = {}
+
+    async def get_tools(self, server_id: str, fetcher) -> list[dict]:
+        now = time.monotonic()
+        cached = self._cache.get(server_id)
+        if cached and cached.expires_at > now:
+            return cached.tools
+
+        tools = await fetcher(server_id)
+        self._cache[server_id] = CachedToolCatalog(
+            tools=tools,
+            expires_at=now + self._ttl,
+        )
+        return tools
+```
+
+## 3. Non-Negotiable Runtime Guardrails
+
+Every multi-step ReAct execution that runs 1–3 minutes end-to-end needs deterministic engineering guardrails around the LLM:
+
+- **Hard Iteration Caps & Loop Prevention:** Track `(tool_name, normalized_args)` hashes and short-circuit repeated identical calls with a corrective nudge.
+- **Tiered Timeouts:** Separate short timeouts for individual tool/HTTP calls from the outer workflow budget.
+- **Rule-First LanguageGuard & Error-Filtered Memory:** Enforce response language deterministically and strip transient tool errors before persisting conversation history.
+- **Real-Time SSE Streaming:** Stream thought milestones, tool invocations, and partial markdown chunks over **Server-Sent Events** so users see live progress rather than a frozen spinner.
+
+<Callout type="tip" title="Treat Agents Like Distributed Workflows">
+  The secret to reliable Agentic AI is treating the LLM as one probabilistic step inside a strictly typed, observable software pipeline—backed by PostgreSQL prompt/tool registries, structured JSON schemas, and full call logging.
+</Callout>

@@ -1,0 +1,219 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" fill="none">
+  <defs>
+    <!-- Distinct elevated graphite-emerald backdrop so it separates crisply from #0D0F0C Dark Mode -->
+    <linearGradient id="canvasBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#17201A"/>
+      <stop offset="50%" stop-color="#1A241E"/>
+      <stop offset="100%" stop-color="#141C17"/>
+    </linearGradient>
+    <radialGradient id="auraTopLeft" cx="18%" cy="14%" r="48%">
+      <stop offset="0%" stop-color="#C8F135" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#C8F135" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="auraBottomRight" cx="84%" cy="86%" r="50%">
+      <stop offset="0%" stop-color="#7CF0B0" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#7CF0B0" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.05" fill="#F4F5F0" fill-opacity="0.1"/>
+    </pattern>
+    <linearGradient id="limeSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C8F135" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#C8F135" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="mintSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7CF0B0" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#7CF0B0" stop-opacity="0.05"/>
+    </linearGradient>
+    <marker id="arrowLime" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#C8F135"/>
+    </marker>
+    <marker id="arrowMint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7CF0B0"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas Background with Layered Depth & Soft Ambient Glow -->
+  <rect width="1280" height="720" fill="url(#canvasBg)"/>
+  <rect width="1280" height="720" fill="url(#auraTopLeft)"/>
+  <rect width="1280" height="720" fill="url(#auraBottomRight)"/>
+  <rect width="1280" height="720" fill="url(#dotGrid)"/>
+
+  <!-- Top Technical Blueprint Header -->
+  <rect x="28" y="24" width="1224" height="62" rx="14" fill="#202B23" stroke="#F4F5F0" stroke-opacity="0.18"/>
+  <rect x="48" y="42" width="10" height="26" rx="3" fill="#C8F135"/>
+  <text x="72" y="54" fill="#F8F9F5" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="18">STUDY-HUB · 3-LAYER LMS SYSTEM ARCHITECTURE</text>
+  <text x="72" y="72" fill="#8FF5BE" font-family="monospace" font-size="11">// ASP.NET Core 8.0  ·  EF Core 9  ·  SQL Server  ·  Hangfire  ·  IMemoryCache Decorator</text>
+
+  <rect x="1038" y="40" width="194" height="30" rx="15" fill="#131915" stroke="#C8F135" stroke-opacity="0.6"/>
+  <circle cx="1056" cy="55" r="4" fill="#C8F135"/>
+  <text x="1068" y="59" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">15 REST CONTROLLERS</text>
+
+  <!-- ======================================================================
+       COLUMN 1: CLIENT & SECURITY PIPELINE (x=28, w=264)
+       ====================================================================== -->
+  <rect x="28" y="108" width="264" height="492" rx="18" fill="#1F2922" stroke="#F4F5F0" stroke-opacity="0.16"/>
+  <text x="48" y="138" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">01 // API &amp; AUTH EDGE</text>
+  <line x1="48" y1="152" x2="272" y2="152" stroke="#F4F5F0" stroke-opacity="0.12"/>
+
+  <!-- Node 1A: Client & OAuth -->
+  <rect x="46" y="170" width="228" height="106" rx="12" fill="#131A15" stroke="#7CF0B0" stroke-opacity="0.5"/>
+  <text x="62" y="196" fill="#F8F9F5" font-family="system-ui, sans-serif" font-weight="700" font-size="14">React 19 + OAuth2</text>
+  <text x="62" y="218" fill="#B5BEB2" font-family="monospace" font-size="11">Google &amp; Facebook Sign-In</text>
+  <rect x="62" y="234" width="196" height="28" rx="6" fill="url(#mintSoft)" stroke="#7CF0B0" stroke-opacity="0.45"/>
+  <text x="160" y="252" text-anchor="middle" fill="#8FF5BE" font-family="monospace" font-size="10.5">JWT + Refresh Rotation</text>
+
+  <!-- Down arrow inside Col 1 -->
+  <line x1="160" y1="276" x2="160" y2="306" stroke="#7CF0B0" stroke-width="2" marker-end="url(#arrowMint)"/>
+
+  <!-- Node 1B: Middleware Pipeline -->
+  <rect x="46" y="312" width="228" height="266" rx="12" fill="#131A15" stroke="#F4F5F0" stroke-opacity="0.18"/>
+  <text x="62" y="338" fill="#F8F9F5" font-family="system-ui, sans-serif" font-weight="700" font-size="14">ASP.NET Core 8 Pipeline</text>
+  <text x="62" y="357" fill="#8A9486" font-family="monospace" font-size="10.5">Request Guards &amp; Validation</text>
+
+  <rect x="62" y="374" width="196" height="36" rx="8" fill="#1D2620" stroke="#F4F5F0" stroke-opacity="0.14"/>
+  <text x="74" y="396" fill="#F4F5F0" font-family="monospace" font-size="11">1. RevokeCheckMiddleware</text>
+
+  <rect x="62" y="420" width="196" height="36" rx="8" fill="#1D2620" stroke="#F4F5F0" stroke-opacity="0.14"/>
+  <text x="74" y="442" fill="#F4F5F0" font-family="monospace" font-size="11">2. RateLimitMiddleware</text>
+
+  <rect x="62" y="466" width="196" height="36" rx="8" fill="#1D2620" stroke="#F4F5F0" stroke-opacity="0.14"/>
+  <text x="74" y="488" fill="#F4F5F0" font-family="monospace" font-size="11">3. FluentValidation</text>
+
+  <rect x="62" y="512" width="196" height="46" rx="8" fill="#1D2620" stroke="#C8F135" stroke-opacity="0.5"/>
+  <text x="74" y="532" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">4. LMS REST Controllers</text>
+  <text x="74" y="548" fill="#B5BEB2" font-family="monospace" font-size="10">Course · Exam · Grade · User</text>
+
+  <!-- Connector Col 1 -> Col 2 -->
+  <path d="M 292 354 C 314 354, 314 354, 332 354" stroke="#C8F135" stroke-width="2.2" marker-end="url(#arrowLime)"/>
+
+  <!-- ======================================================================
+       COLUMN 2: SERVICE & PROCESSING CORE (x=338, w=304)
+       ====================================================================== -->
+  <rect x="338" y="108" width="304" height="492" rx="18" fill="#1F2922" stroke="#F4F5F0" stroke-opacity="0.16"/>
+  <text x="358" y="138" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">02 // BUSINESS &amp; ASYNC CORE</text>
+  <line x1="358" y1="152" x2="622" y2="152" stroke="#F4F5F0" stroke-opacity="0.12"/>
+
+  <!-- Node 2A: Auto-Grading Engine -->
+  <rect x="356" y="170" width="268" height="134" rx="12" fill="url(#limeSoft)" stroke="#C8F135" stroke-opacity="0.65"/>
+  <text x="372" y="196" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">AUTO-GRADING ENGINE</text>
+  <text x="372" y="218" fill="#F8F9F5" font-family="system-ui, sans-serif" font-weight="700" font-size="15">Exam Submission Service</text>
+  <text x="372" y="242" fill="#C2CBC0" font-family="monospace" font-size="10.5">• Validates active exam &amp; enrollment</text>
+  <text x="372" y="262" fill="#C2CBC0" font-family="monospace" font-size="10.5">• Rejects duplicate/deleted questions</text>
+  <text x="372" y="282" fill="#8FF5BE" font-family="monospace" font-size="10.5">• Computes 10-pt score -&gt; Grades</text>
+
+  <!-- Node 2B: Domain Services -->
+  <rect x="356" y="320" width="268" height="114" rx="12" fill="#131A15" stroke="#F4F5F0" stroke-opacity="0.18"/>
+  <text x="372" y="346" fill="#F8F9F5" font-family="system-ui, sans-serif" font-weight="700" font-size="14">Domain &amp; Document Services</text>
+  <rect x="372" y="362" width="114" height="26" rx="6" fill="#1D2620" stroke="#F4F5F0" stroke-opacity="0.16"/>
+  <text x="429" y="379" text-anchor="middle" fill="#D2DBD0" font-family="monospace" font-size="10">CourseService</text>
+  <rect x="494" y="362" width="114" height="26" rx="6" fill="#1D2620" stroke="#F4F5F0" stroke-opacity="0.16"/>
+  <text x="551" y="379" text-anchor="middle" fill="#D2DBD0" font-family="monospace" font-size="10">QuestionBank</text>
+  <rect x="372" y="396" width="114" height="26" rx="6" fill="#1D2620" stroke="#7CF0B0" stroke-opacity="0.45"/>
+  <text x="429" y="413" text-anchor="middle" fill="#8FF5BE" font-family="monospace" font-size="10">Excel (EPPlus)</text>
+  <rect x="494" y="396" width="114" height="26" rx="6" fill="#1D2620" stroke="#7CF0B0" stroke-opacity="0.45"/>
+  <text x="551" y="413" text-anchor="middle" fill="#8FF5BE" font-family="monospace" font-size="10">Dynamic PDF</text>
+
+  <!-- Node 2C: Hangfire Jobs -->
+  <rect x="356" y="450" width="268" height="128" rx="12" fill="#131A15" stroke="#7CF0B0" stroke-opacity="0.45"/>
+  <text x="372" y="476" fill="#8FF5BE" font-family="monospace" font-weight="700" font-size="11">BACKGROUND PROCESSING</text>
+  <text x="372" y="498" fill="#F8F9F5" font-family="system-ui, sans-serif" font-weight="700" font-size="14">Hangfire Job Server</text>
+  <text x="372" y="522" fill="#B5BEB2" font-family="monospace" font-size="10.5">• SQL Server persistent job storage</text>
+  <text x="372" y="542" fill="#B5BEB2" font-family="monospace" font-size="10.5">• Recurring tasks &amp; retry queues</text>
+  <text x="372" y="562" fill="#8A9486" font-family="monospace" font-size="10.5">• AutoMapper DTO projections</text>
+
+  <!-- Connector Col 2 -> Col 3 -->
+  <path d="M 642 354 C 664 354, 664 354, 682 354" stroke="#C8F135" stroke-width="2.2" marker-end="url(#arrowLime)"/>
+
+  <!-- ======================================================================
+       COLUMN 3: CACHING DECORATOR & REPOSITORIES (x=688, w=256)
+       ====================================================================== -->
+  <rect x="688" y="108" width="256" height="492" rx="18" fill="#1F2922" stroke="#C8F135" stroke-opacity="0.5"/>
+  <text x="708" y="138" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">03 // REPO DECORATOR</text>
+  <line x1="708" y1="152" x2="924" y2="152" stroke="#F4F5F0" stroke-opacity="0.12"/>
+
+  <!-- Outer Decorator Box -->
+  <rect x="706" y="170" width="220" height="254" rx="14" fill="url(#limeSoft)" stroke="#C8F135" stroke-width="1.6" stroke-dasharray="6 4"/>
+  <text x="722" y="198" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11.5">CacheRepository&lt;T&gt;</text>
+  <text x="722" y="216" fill="#C2CBC0" font-family="monospace" font-size="10">IMemoryCache · 30s Sliding TTL</text>
+
+  <!-- Cache Hit / Write Invalidation -->
+  <rect x="722" y="232" width="188" height="44" rx="8" fill="#131A15" stroke="#7CF0B0" stroke-opacity="0.5"/>
+  <text x="734" y="250" fill="#8FF5BE" font-family="monospace" font-weight="700" font-size="10">READ HIT -&gt; FAST RETURN</text>
+  <text x="734" y="266" fill="#B5BEB2" font-family="monospace" font-size="9.5">Key: {EntityType}_{Id} | _All</text>
+
+  <rect x="722" y="286" width="188" height="44" rx="8" fill="#131A15" stroke="#F4F5F0" stroke-opacity="0.18"/>
+  <text x="734" y="304" fill="#F8F9F5" font-family="monospace" font-weight="700" font-size="10">WRITE -&gt; AUTO INVALIDATE</text>
+  <text x="734" y="320" fill="#B5BEB2" font-family="monospace" font-size="9.5">Add / Update / Delete sync</text>
+
+  <!-- Inner Decoratee -->
+  <rect x="722" y="346" width="188" height="62" rx="10" fill="#131A15" stroke="#C8F135" stroke-opacity="0.6"/>
+  <text x="816" y="372" text-anchor="middle" fill="#F8F9F5" font-family="system-ui, sans-serif" font-weight="700" font-size="13">GenericRepository&lt;T&gt;</text>
+  <text x="816" y="392" text-anchor="middle" fill="#8A9486" font-family="monospace" font-size="10">IGenericRepository&lt;T&gt;</text>
+
+  <!-- Specialized Repos -->
+  <rect x="706" y="444" width="220" height="134" rx="12" fill="#131A15" stroke="#F4F5F0" stroke-opacity="0.18"/>
+  <text x="722" y="470" fill="#F8F9F5" font-family="system-ui, sans-serif" font-weight="700" font-size="13">Data Access Layer</text>
+  <text x="722" y="494" fill="#B5BEB2" font-family="monospace" font-size="10.5">• CourseRepository</text>
+  <text x="722" y="514" fill="#B5BEB2" font-family="monospace" font-size="10.5">• StudentRepository</text>
+  <text x="722" y="534" fill="#B5BEB2" font-family="monospace" font-size="10.5">• SchoolRepository</text>
+  <text x="722" y="558" fill="#8FF5BE" font-family="monospace" font-size="10">IApplicationDbContext</text>
+
+  <!-- Connector Col 3 -> Col 4 -->
+  <path d="M 944 354 C 966 354, 966 354, 984 354" stroke="#7CF0B0" stroke-width="2.2" marker-end="url(#arrowMint)"/>
+
+  <!-- ======================================================================
+       COLUMN 4: EF CORE INTERCEPTORS & SQL SERVER (x=990, w=262)
+       ====================================================================== -->
+  <rect x="990" y="108" width="262" height="492" rx="18" fill="#1F2922" stroke="#F4F5F0" stroke-opacity="0.16"/>
+  <text x="1010" y="138" fill="#8FF5BE" font-family="monospace" font-weight="700" font-size="11">04 // INTERCEPTORS &amp; DB</text>
+  <line x1="1010" y1="152" x2="1232" y2="152" stroke="#F4F5F0" stroke-opacity="0.12"/>
+
+  <!-- Interceptor 1 -->
+  <rect x="1008" y="170" width="226" height="82" rx="12" fill="#131A15" stroke="#C8F135" stroke-opacity="0.55"/>
+  <text x="1024" y="194" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">AuditLoggingInterceptor</text>
+  <text x="1024" y="214" fill="#B5BEB2" font-family="monospace" font-size="10">SaveChangesInterceptor</text>
+  <text x="1024" y="234" fill="#F8F9F5" font-family="monospace" font-size="10">Old/New JSON -&gt; AuditLog</text>
+
+  <!-- Interceptor 2 -->
+  <rect x="1008" y="266" width="226" height="82" rx="12" fill="#131A15" stroke="#7CF0B0" stroke-opacity="0.55"/>
+  <text x="1024" y="290" fill="#8FF5BE" font-family="monospace" font-weight="700" font-size="11">ModifyLoggingInterceptor</text>
+  <text x="1024" y="310" fill="#B5BEB2" font-family="monospace" font-size="10">Auto CreateAt / UpdateAt</text>
+  <text x="1024" y="330" fill="#F8F9F5" font-family="monospace" font-size="10">Soft Delete state rewrite</text>
+
+  <!-- Interceptor 3 -->
+  <rect x="1008" y="362" width="226" height="82" rx="12" fill="#131A15" stroke="#F4F5F0" stroke-opacity="0.28"/>
+  <text x="1024" y="386" fill="#F8F9F5" font-family="monospace" font-weight="700" font-size="11">SqlQueryLoggingInterceptor</text>
+  <text x="1024" y="406" fill="#B5BEB2" font-family="monospace" font-size="10">DbCommandInterceptor</text>
+  <text x="1024" y="426" fill="#C8F135" font-family="monospace" font-size="10">Slow query latency capture</text>
+
+  <!-- Down arrow to SQL Server -->
+  <line x1="1121" y1="444" x2="1121" y2="474" stroke="#C8F135" stroke-width="2" marker-end="url(#arrowLime)"/>
+
+  <!-- SQL Server Node -->
+  <rect x="1008" y="480" width="226" height="98" rx="14" fill="url(#mintSoft)" stroke="#7CF0B0" stroke-width="1.6"/>
+  <text x="1121" y="512" text-anchor="middle" fill="#F8F9F5" font-family="system-ui, sans-serif" font-weight="700" font-size="17">SQL Server</text>
+  <text x="1121" y="535" text-anchor="middle" fill="#8FF5BE" font-family="monospace" font-size="10.5">EF Core 9 Migrations</text>
+  <text x="1121" y="556" text-anchor="middle" fill="#C2CBC0" font-family="monospace" font-size="10">LMS Schema + Hangfire Tables</text>
+
+  <!-- ======================================================================
+       BOTTOM QUALITY & OBSERVABILITY BAR
+       ====================================================================== -->
+  <rect x="28" y="622" width="1224" height="72" rx="16" fill="#1F2922" stroke="#F4F5F0" stroke-opacity="0.16"/>
+  <text x="52" y="650" fill="#8A9486" font-family="monospace" font-size="10.5">// CROSS-CUTTING QUALITY, TESTING &amp; TELEMETRY</text>
+
+  <rect x="52" y="660" width="220" height="22" rx="6" fill="#131A15" stroke="#C8F135" stroke-opacity="0.45"/>
+  <text x="162" y="675" text-anchor="middle" fill="#C8F135" font-family="monospace" font-size="10.5">xUnit · CourseServiceTests</text>
+
+  <rect x="286" y="660" width="236" height="22" rx="6" fill="#131A15" stroke="#7CF0B0" stroke-opacity="0.45"/>
+  <text x="404" y="675" text-anchor="middle" fill="#8FF5BE" font-family="monospace" font-size="10.5">Serilog Rolling File Logs</text>
+
+  <rect x="536" y="660" width="240" height="22" rx="6" fill="#131A15" stroke="#F4F5F0" stroke-opacity="0.2"/>
+  <text x="656" y="675" text-anchor="middle" fill="#F8F9F5" font-family="monospace" font-size="10.5">FluentValidation + AutoMapper</text>
+
+  <rect x="790" y="660" width="210" height="22" rx="6" fill="#131A15" stroke="#F4F5F0" stroke-opacity="0.2"/>
+  <text x="895" y="675" text-anchor="middle" fill="#C2CBC0" font-family="monospace" font-size="10.5">Swagger / OpenAPI 3.0</text>
+
+  <rect x="1014" y="660" width="214" height="22" rx="6" fill="#131A15" stroke="#7CF0B0" stroke-opacity="0.45"/>
+  <text x="1121" y="675" text-anchor="middle" fill="#8FF5BE" font-family="monospace" font-size="10.5">GitHub Actions CI Ready</text>
+</svg>

@@ -1,0 +1,114 @@
+---
+title: "Study-Hub"
+tagline: "Full-stack LMS with caching repository decorator, auto-grading exams & EF Core interceptors"
+summary: "Educational management platform built with three-layered ASP.NET Core 8 + React 19 architecture, IMemoryCache Generic Repository decorator, JWT + Google/Facebook OAuth refresh rotation, automated exam grading, dynamic PDF/Excel reports, Hangfire, and EF Core audit/soft-delete/slow-query interceptors."
+category: "Full-Stack · Backend Systems"
+year: "2025"
+role: "Full-Stack Developer"
+timeline: "03/2025 — 07/2025"
+featured: true
+order: 4
+coverImage: "/images/studyhub-architecture.svg"
+coverAlt: "Study-Hub 3-layer LMS system architecture showing OAuth2/JWT rotation, Auto-Grading engine, Hangfire, CacheRepository Decorator, and 3 EF Core interceptors"
+highlightMetric: "Caching Decorator · Auto-Grading · EF Interceptors"
+techStack:
+  - ".NET 8.0 / ASP.NET Core"
+  - "EF Core 9.0"
+  - "SQL Server"
+  - "React 19"
+  - "Hangfire"
+  - "JWT & Google/FB OAuth"
+  - "FluentValidation"
+  - "AutoMapper"
+  - "Serilog"
+  - "xUnit"
+githubUrl: "https://github.com/thuannd-dev/study-hub"
+---
+
+## Overview & Problem
+
+**Study-Hub** is a full-stack Learning Management System (LMS) designed to manage courses, student enrollments, question banks, **auto-graded online exams**, bulk **Excel import/export**, and **dynamic PDF performance reports**.
+
+Structured cleanly into three layers (`TodoWeb` API, `ToDoWeb.Service`, `ToDoWeb.DataAccess`) alongside a **React 19** frontend and **xUnit** service tests (`CourseServiceTests`), the system focuses on clean extensibility through the **Decorator pattern** and **EF Core Interceptors**.
+
+<MetricGrid
+  items={[
+    { label: "Architecture", value: "3-Layer", detail: "API + Service + DataAccess + React 19" },
+    { label: "Read Caching", value: "Decorator", detail: "CacheRepository<T> over IGenericRepository<T>" },
+    { label: "Auth Security", value: "JWT + OAuth", detail: "Google/Facebook + refresh token rotation" },
+    { label: "Observability", value: "3 Interceptors", detail: "Audit log, soft delete & slow SQL detection" }
+  ]}
+/>
+
+## Architecture Overview
+
+<ArchitectureFlow
+  steps={[
+    { title: "React 19 Client", detail: "Course workspace, timed exam runner & analytics reporting" },
+    { title: "ASP.NET Core 8 API", detail: "JWT + Google/Facebook OAuth rotation & FluentValidation" },
+    { title: "Service & Hangfire Layer", detail: "Auto-grading engine, Excel I/O, PDF reports & xUnit tests" },
+    { title: "DataAccess & Interceptors", detail: "CacheRepository<T> decorator + 3 EF Core interceptors + SQL Server" }
+  ]}
+/>
+
+## Real Implementation Highlights
+
+### 1. Generic Repository Caching Decorator (`CacheRepository.cs`)
+
+To speed up frequently read course and catalog entities without polluting service classes with caching logic, `CacheRepository<T>` wraps `IGenericRepository<T>` with `IMemoryCache` sliding expiration (`30s`) and automatic invalidation on every write:
+
+```csharp
+public class CacheRepository<T>(
+    IGenericRepository<T> decoratee,
+    IMemoryCache memoryCache) : IGenericRepository<T> where T : class, IEntity
+{
+    private string GetCacheKey(int entityId) => $"{typeof(T).FullName}_{entityId}";
+
+    public async Task<T?> GetByIdAsync(int entityId)
+    {
+        var cacheKey = GetCacheKey(entityId);
+        return await memoryCache.GetOrCreateAsync(cacheKey, async entry =>
+        {
+            entry.SlidingExpiration = TimeSpan.FromSeconds(30);
+            return await decoratee.GetByIdAsync(entityId);
+        });
+    }
+
+    public Task<int> UpdateAsync(T entity)
+    {
+        memoryCache.Set(GetCacheKey(entity.Id), entity);
+        memoryCache.Remove($"{typeof(T).FullName}_All");
+        return decoratee.UpdateAsync(entity);
+    }
+}
+```
+
+### 2. Transparent Soft Delete, Audit & Slow-Query Interceptors
+
+Cross-cutting persistence concerns are centralized in three dedicated EF Core interceptors (`ModifyLoggingInterceptor`, `AuditLoggingInterceptor`, `SqlQueryLoggingInterceptor`):
+
+```csharp
+// ModifyLoggingInterceptor: stamps lifecycle metadata & converts hard deletes to soft deletes
+foreach (var entry in context.ChangeTracker.Entries())
+{
+    if (entry.State == EntityState.Added && entry.Entity is ICreate created)
+        created.CreateAt = time;
+
+    if (entry.State == EntityState.Modified && entry.Entity is IUpdate updated)
+        updated.UpdateAt = time;
+
+    if (entry.State == EntityState.Deleted && entry.Entity is IDelete deleted)
+    {
+        deleted.DeleteAt = time;
+        deleted.Status = Status.Deleted;
+        entry.State = EntityState.Modified;
+    }
+}
+```
+
+Meanwhile, `AuditLoggingInterceptor` serializes before/after JSON snapshots into `AuditLog` across `SavingChanges`/`SavedChanges`, and `SqlQueryLoggingInterceptor` (`DbCommandInterceptor`) measures query execution duration to flag slow SQL queries alongside **Serilog** structured logging.
+
+### 3. Automated Exam Grading, OAuth Rotation & Hangfire
+
+- **Auto-Grading Pipeline:** Validates exam/enrollment status, guards against duplicate or deleted question IDs, grades each submitted answer, computes the normalized 10-point `FinalScore`, and syncs student `Grade` records automatically.
+- **Multi-Provider Auth & Reporting:** Integrates **Google & Facebook OAuth** + **JWT refresh token rotation**, **Excel import/export**, **dynamic PDF reports**, and **Hangfire** background job scheduling verified with **xUnit** unit tests.

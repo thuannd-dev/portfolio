@@ -1,0 +1,83 @@
+import type { Metadata } from 'next';
+import { ArrowUpRight, FileText, MapPin, Phone } from 'lucide-react';
+import { NotchedDivider } from '@/components/ui/notched-divider';
+import { ContactForm } from '@/components/sections/contact-form';
+import { profile } from '@/data/profile';
+
+export const metadata: Metadata = {
+  title: 'Contact',
+  description: `Get in touch with ${profile.name} regarding AI & Full-Stack Software Engineer roles (.NET / Python) or technical collaborations.`,
+};
+
+export default function ContactPage() {
+  return (
+    <div className="mx-auto max-w-[var(--container-max)] px-6 py-20 md:px-12 md:py-28">
+      <div className="grid grid-cols-1 gap-14 lg:grid-cols-12">
+        {/* Left Context Column */}
+        <div className="space-y-6 lg:col-span-5">
+          <NotchedDivider index="04" label="Say Hello" />
+
+          <h1 className="font-display text-4xl font-bold text-[var(--text-primary)] sm:text-5xl">
+            Let’s build something reliable together.
+          </h1>
+
+          <p className="text-base leading-relaxed text-[var(--text-secondary)]">
+            I’m available for full-time <strong className="text-[var(--text-primary)]">AI & Full-Stack Software Engineer (.NET / Python)</strong> opportunities. Feel free to send an interview invite, share a role, or ask about any architecture in my portfolio.
+          </p>
+
+          <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-5 font-mono text-xs">
+            <div className="flex items-center gap-2 text-[var(--accent-secondary)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent-secondary)]" />
+              {profile.availability.label}
+            </div>
+            <p className="text-[var(--text-secondary)]">{profile.availability.detail}</p>
+            <div className="flex items-center gap-1.5 pt-1 text-[var(--text-muted)]">
+              <MapPin className="h-3.5 w-3.5" />
+              {profile.location} · {profile.timezone}
+            </div>
+            <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
+              <Phone className="h-3.5 w-3.5" />
+              <a href={`tel:${profile.phone.replace(/\s+/g, '')}`} className="hover:text-[var(--accent-primary)]">
+                {profile.phone}
+              </a>
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-2">
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--text-muted)]">
+              {'// Profiles & Resume'}
+            </p>
+            <div className="flex flex-wrap gap-3">
+              {profile.socials.map((social) => (
+                <a
+                  key={social.label}
+                  href={social.href}
+                  target={social.href.startsWith('http') ? '_blank' : undefined}
+                  rel={social.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 font-mono text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                >
+                  {social.label}
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              ))}
+              <a
+                href={profile.resumeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-accent)] bg-[var(--accent-glow)]/50 px-4 py-2 font-mono text-xs text-[var(--accent-secondary)] transition-colors hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-fg)]"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Resume PDF
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Form Column */}
+        <div className="lg:col-span-7">
+          <ContactForm />
+        </div>
+      </div>
+    </div>
+  );
+}

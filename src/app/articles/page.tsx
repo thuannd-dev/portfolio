@@ -1,0 +1,31 @@
+import type { Metadata } from 'next';
+import { NotchedDivider } from '@/components/ui/notched-divider';
+import { ArticlesList } from '@/components/sections/articles-list';
+import { getAllArticles } from '@/lib/mdx';
+
+export const metadata: Metadata = {
+  title: 'Articles',
+  description:
+    'Engineering notes on backend architecture, distributed systems, databases, TypeScript, and web performance.',
+};
+
+export default function ArticlesPage() {
+  const articles = getAllArticles();
+
+  return (
+    <div className="mx-auto max-w-[var(--container-max)] px-6 py-20 md:px-12 md:py-28">
+      <div className="mb-12 max-w-2xl space-y-4">
+        <NotchedDivider index="02" label="Engineering Blog" />
+        <h1 className="font-display text-4xl font-bold text-[var(--text-primary)] sm:text-5xl">
+          Technical Articles & Notes
+        </h1>
+        <p className="text-base leading-relaxed text-[var(--text-secondary)]">
+          Practical write-ups on API reliability, clean architecture, database indexing, and
+          frontend performance — authored in MDX.
+        </p>
+      </div>
+
+      <ArticlesList articles={articles} />
+    </div>
+  );
+}

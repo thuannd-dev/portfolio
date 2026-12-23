@@ -1,0 +1,87 @@
+---
+title: "Engineering a Multilingual Hybrid GraphRAG Pipeline with Qdrant, BGE-M3 & Neo4j"
+summary: "Why vector-only RAG fails on cross-lingual software specifications—and how combining dense BGE-M3, sparse BM25 (RRF), Cross-Encoder reranking, and 1:1 synced Neo4j graph expansion unlocks reliable Screen–UI–DB impact analysis."
+publishedAt: "2026-09-10"
+tags:
+  - "Hybrid GraphRAG"
+  - "Qdrant"
+  - "Neo4j"
+  - "Python"
+  - "AI Engineering"
+featured: true
+---
+
+## Why Vector-Only RAG Struggles on Engineering Specs
+
+Dense vector search works nicely for semantic similarity over English prose, but enterprise software specifications (UI definitions, batch designs, DB schemas, UT/IT specs across **Japanese, English, and Vietnamese**) expose three immediate blind spots:
+
+1. **Exact Identifier Blindness:** Embeddings blur exact table IDs, screen codes (e.g., `SCR_ORD_012`), and error codes.
+2. **Cross-Lingual Recall Drops:** A Vietnamese or English question searching against Japanese specification documents often misses domain-specific Kanji terminology.
+3. **Zero Structural Hop Awareness:** Chunk similarity alone cannot answer *"If column `status_flag` changes in Table X, which UI screens and batch jobs are impacted?"*
+
+## Layer 1: Cross-Lingual Query Rewriting & Strict Routing
+
+Before touching any vector index, a fast structured LLM pass normalizes intent and augments queries with target-language technical keywords (such as Japanese spec terms) while outputting strict JSON routing metadata (`intent`, `scope`, `domain`).
+
+Storing these 30+ prompt templates in **PostgreSQL** with safe code fallbacks allows tuning retrieval prompts without redeploying services.
+
+## Layer 2: Qdrant Hybrid Search (BGE-M3 + BM25 + RRF) + Reranking
+
+Combining dense semantic recall with sparse lexical precision resolves exact code and identifier queries cleanly:
+
+```python
+from qdrant_client import QdrantClient, models
+
+def hybrid_search_specs(
+    client: QdrantClient,
+    collection: str,
+    dense_vec: list[float],
+    sparse_indices: list[int],
+    sparse_values: list[float],
+    limit: int = 20,
+):
+    return client.query_points(
+        collection_name=collection,
+        prefetch=[
+            models.Prefetch(
+                query=dense_vec,
+                using="bge-m3-dense",
+                limit=limit * 2,
+            ),
+            models.Prefetch(
+                query=models.SparseVector(
+                    indices=sparse_indices,
+                    values=sparse_values,
+                ),
+                using="bm25-sparse",
+                limit=limit * 2,
+            ),
+        ],
+        query=models.FusionQuery(fusion=models.Fusion.RRF),
+        limit=limit,
+    )
+```
+
+Top fused candidates then pass through a **Cross-Encoder Reranker (`BGE-Reranker-V2-M3`)** so only the highest-precision passages enter the LLM context window.
+
+## Layer 3: 1:1 Synced Neo4j Knowledge Graph Expansion
+
+Every ingested document node and specification entity shares a deterministic **Global ID** between Qdrant payloads and **Neo4j 5**. Once hybrid search identifies the anchor chunks, a bounded read-only graph expansion fetches connected upstream/downstream modules:
+
+```cypher
+// Read-only bounded impact traversal from matched UI/Spec nodes to affected DB tables & batch jobs
+MATCH (src:SpecEntity {global_id: $globalId})-[r:READS|WRITES|TRIGGERS|REFERENCES*1..2]-(neighbor:SpecEntity)
+RETURN src.code AS source,
+       type(last(r)) AS relation,
+       neighbor.kind AS targetKind,
+       neighbor.code AS targetCode
+LIMIT 40
+```
+
+<Callout type="tip" title="Always Enforce Read-Only Text2Cypher">
+  Whenever an agent or retrieval step synthesizes Cypher queries dynamically, execute them strictly inside a Neo4j read transaction (and validate against write keywords like CREATE, MERGE, DELETE, SET) so prompt injection or hallucinations can never mutate your Knowledge Graph.
+</Callout>
+
+## Closing Takeaway
+
+Hybrid GraphRAG isn't about adding complexity for its own sake—each stage solves a concrete failure mode: **BM25** catches exact codes, **BGE-M3** catches cross-lingual meaning, **Cross-Encoder reranking** protects context precision, and **Neo4j** brings deterministic multi-hop traceability.
