@@ -115,7 +115,7 @@ export function AboutSection() {
                 />
               </div>
               <div className="mt-3 flex items-center justify-between px-1 font-mono text-[11px] text-[var(--text-muted)]">
-                <span>{'// ' + profile.vietnameseName}</span>
+                <span>{profile.vietnameseName}</span>
                 <span className="text-[var(--accent-secondary)]">{profile.timezone}</span>
               </div>
             </div>
@@ -133,7 +133,7 @@ export function AboutSection() {
           <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-center">
             <div className="max-w-xl space-y-3">
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-[var(--accent-secondary)]">
-                {'// Available for Full-Time SWE Roles (.NET / Python / AI)'}
+                Available for Full-Time SWE Roles (.NET / Python / AI)
               </span>
               <h3 className="font-display text-3xl font-bold text-[var(--text-primary)] sm:text-4xl">
                 Hiring an AI & Full-Stack Software Engineer? Let’s talk.

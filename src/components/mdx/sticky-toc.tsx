@@ -40,7 +40,7 @@ export function StickyToc({ headings }: StickyTocProps) {
     <aside aria-label="Table of contents" className="hidden xl:block">
       <div className="sticky top-24 space-y-3 border-l border-[var(--border-subtle)] pl-5">
         <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
-          {'// On this page'}
+          On this page
         </p>
         <ul className="space-y-2">
           {headings.map((heading) => {

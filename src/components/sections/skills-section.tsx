@@ -22,7 +22,7 @@ export function SkillsSection() {
               What I Engineer With
             </h2>
             <p className="max-w-md font-mono text-xs leading-relaxed text-[var(--text-muted)]">
-              {'// Focused on strongly-typed backends, resilient data layers, and fast React interfaces.'}
+              Focused on strongly-typed backends, resilient data layers, and fast React interfaces.
             </p>
           </div>
         </div>

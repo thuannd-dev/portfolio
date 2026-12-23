@@ -17,13 +17,11 @@ export function NotchedDivider({ index, label, className }: NotchedDividerProps)
         />
       </div>
       <span className="font-mono text-xs font-medium uppercase tracking-[0.16em] text-[var(--text-muted)]">
-        {index ? (
+        {index && (
           <>
             <span className="text-[var(--accent-primary)]">{index}</span>
-            <span className="mx-2 opacity-50">{'//'}</span>
+            <span className="mx-2 opacity-50">·</span>
           </>
-        ) : (
-          <span className="mr-2 text-[var(--accent-primary)]">{'//'}</span>
         )}
         {label}
       </span>

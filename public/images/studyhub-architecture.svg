@@ -43,7 +43,7 @@
   <rect x="28" y="24" width="1224" height="62" rx="14" fill="#202B23" stroke="#F4F5F0" stroke-opacity="0.18"/>
   <rect x="48" y="42" width="10" height="26" rx="3" fill="#C8F135"/>
   <text x="72" y="54" fill="#F8F9F5" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="18">STUDY-HUB · 3-LAYER LMS SYSTEM ARCHITECTURE</text>
-  <text x="72" y="72" fill="#8FF5BE" font-family="monospace" font-size="11">// ASP.NET Core 8.0  ·  EF Core 9  ·  SQL Server  ·  Hangfire  ·  IMemoryCache Decorator</text>
+  <text x="72" y="72" fill="#8FF5BE" font-family="monospace" font-size="11">ASP.NET Core 8.0  ·  EF Core 9  ·  SQL Server  ·  Hangfire  ·  IMemoryCache Decorator</text>
 
   <rect x="1038" y="40" width="194" height="30" rx="15" fill="#131915" stroke="#C8F135" stroke-opacity="0.6"/>
   <circle cx="1056" cy="55" r="4" fill="#C8F135"/>
@@ -53,7 +53,7 @@
        COLUMN 1: CLIENT & SECURITY PIPELINE (x=28, w=264)
        ====================================================================== -->
   <rect x="28" y="108" width="264" height="492" rx="18" fill="#1F2922" stroke="#F4F5F0" stroke-opacity="0.16"/>
-  <text x="48" y="138" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">01 // API &amp; AUTH EDGE</text>
+  <text x="48" y="138" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">01 · API &amp; AUTH EDGE</text>
   <line x1="48" y1="152" x2="272" y2="152" stroke="#F4F5F0" stroke-opacity="0.12"/>
 
   <!-- Node 1A: Client & OAuth -->
@@ -91,7 +91,7 @@
        COLUMN 2: SERVICE & PROCESSING CORE (x=338, w=304)
        ====================================================================== -->
   <rect x="338" y="108" width="304" height="492" rx="18" fill="#1F2922" stroke="#F4F5F0" stroke-opacity="0.16"/>
-  <text x="358" y="138" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">02 // BUSINESS &amp; ASYNC CORE</text>
+  <text x="358" y="138" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">02 · BUSINESS &amp; ASYNC CORE</text>
   <line x1="358" y1="152" x2="622" y2="152" stroke="#F4F5F0" stroke-opacity="0.12"/>
 
   <!-- Node 2A: Auto-Grading Engine -->
@@ -129,7 +129,7 @@
        COLUMN 3: CACHING DECORATOR & REPOSITORIES (x=688, w=256)
        ====================================================================== -->
   <rect x="688" y="108" width="256" height="492" rx="18" fill="#1F2922" stroke="#C8F135" stroke-opacity="0.5"/>
-  <text x="708" y="138" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">03 // REPO DECORATOR</text>
+  <text x="708" y="138" fill="#C8F135" font-family="monospace" font-weight="700" font-size="11">03 · REPO DECORATOR</text>
   <line x1="708" y1="152" x2="924" y2="152" stroke="#F4F5F0" stroke-opacity="0.12"/>
 
   <!-- Outer Decorator Box -->
@@ -166,7 +166,7 @@
        COLUMN 4: EF CORE INTERCEPTORS & SQL SERVER (x=990, w=262)
        ====================================================================== -->
   <rect x="990" y="108" width="262" height="492" rx="18" fill="#1F2922" stroke="#F4F5F0" stroke-opacity="0.16"/>
-  <text x="1010" y="138" fill="#8FF5BE" font-family="monospace" font-weight="700" font-size="11">04 // INTERCEPTORS &amp; DB</text>
+  <text x="1010" y="138" fill="#8FF5BE" font-family="monospace" font-weight="700" font-size="11">04 · INTERCEPTORS &amp; DB</text>
   <line x1="1010" y1="152" x2="1232" y2="152" stroke="#F4F5F0" stroke-opacity="0.12"/>
 
   <!-- Interceptor 1 -->
@@ -200,7 +200,7 @@
        BOTTOM QUALITY & OBSERVABILITY BAR
        ====================================================================== -->
   <rect x="28" y="622" width="1224" height="72" rx="16" fill="#1F2922" stroke="#F4F5F0" stroke-opacity="0.16"/>
-  <text x="52" y="650" fill="#8A9486" font-family="monospace" font-size="10.5">// CROSS-CUTTING QUALITY, TESTING &amp; TELEMETRY</text>
+  <text x="52" y="650" fill="#8A9486" font-family="monospace" font-size="10.5">CROSS-CUTTING QUALITY, TESTING &amp; TELEMETRY</text>
 
   <rect x="52" y="660" width="220" height="22" rx="6" fill="#131A15" stroke="#C8F135" stroke-opacity="0.45"/>
   <text x="162" y="675" text-anchor="middle" fill="#C8F135" font-family="monospace" font-size="10.5">xUnit · CourseServiceTests</text>

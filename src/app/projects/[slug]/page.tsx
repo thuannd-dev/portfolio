@@ -163,7 +163,7 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
       {nextProject && nextProject.slug !== project.meta.slug && (
         <div className="mt-20 border-t border-[var(--border-subtle)] pt-12">
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">
-            {'// Next Case Study'}
+            Next Case Study
           </p>
           <Link
             href={`/projects/${nextProject.slug}`}

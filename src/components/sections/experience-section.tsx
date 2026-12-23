@@ -164,7 +164,7 @@ export function ExperienceSection() {
       <div className="mt-16 border-t border-[var(--border-subtle)] pt-12">
         <div className="mb-6 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">
           <BadgeCheck className="h-4 w-4 text-[var(--accent-secondary)]" />
-          {'// Certifications & Language'}
+          Certifications &amp; Language
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

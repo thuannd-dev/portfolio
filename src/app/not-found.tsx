@@ -6,7 +6,7 @@ export default function NotFound() {
   return (
     <div className="mx-auto flex min-h-[75vh] max-w-[var(--container-max)] flex-col items-start justify-center px-6 py-24 md:px-12">
       <p className="font-mono text-xs uppercase tracking-[0.22em] text-[var(--accent-primary)]">
-        <DecoderText text="ERROR 404 // ROUTE NOT FOUND" />
+        <DecoderText text="ERROR 404 · ROUTE NOT FOUND" />
       </p>
       <h1 className="mt-4 font-display text-5xl font-bold text-[var(--text-primary)] sm:text-6xl">
         Page doesn’t exist.

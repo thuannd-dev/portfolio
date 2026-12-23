@@ -45,7 +45,7 @@ export default function ContactPage() {
 
           <div className="space-y-3 pt-2">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--text-muted)]">
-              {'// Profiles & Resume'}
+              Profiles &amp; Resume
             </p>
             <div className="flex flex-wrap gap-3">
               {profile.socials.map((social) => (

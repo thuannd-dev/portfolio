@@ -203,7 +203,7 @@ export function ContactForm() {
 
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
           <p className="font-mono text-[11px] text-[var(--text-muted)]">
-            {'// Typical response time: within 24 hours'}
+            Typical response time: within 24 hours
           </p>
 
           <button

@@ -150,7 +150,7 @@ export function HeroSection() {
       </div>
 
       {/* Subtle Scroll Cue */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] items-center justify-between px-6 pb-8 md:px-12">
+      <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] items-center px-6 pb-8 md:px-12">
         <a
           href="#highlights"
           className="group inline-flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--text-muted)] transition-colors hover:text-[var(--accent-primary)]"
@@ -160,9 +160,6 @@ export function HeroSection() {
           </span>
           Scroll to explore
         </a>
-        <span className="hidden rounded-full border border-[var(--border-subtle)] bg-[var(--bg-glass)] px-3 py-1 font-mono text-[11px] text-[var(--text-secondary)] backdrop-blur-sm sm:inline-block">
-          {'// portfolio.v2 — ai_fullstack_swe'}
-        </span>
       </div>
     </section>
   );
