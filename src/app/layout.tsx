@@ -64,11 +64,21 @@ export const metadata: Metadata = {
     siteName: `${profile.name} — Portfolio`,
     title: `${profile.name} — AI & Full-Stack Software Engineer`,
     description: profile.tagline,
+    images: [
+      {
+        url: '/images/og-image.png',
+        width: 1200,
+        height: 630,
+        type: 'image/png',
+        alt: `${profile.name} — AI & Full-Stack Software Engineer Portfolio`,
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: `${profile.name} — AI & Full-Stack Software Engineer`,
     description: profile.tagline,
+    images: ['/images/og-image.png'],
   },
 };
 

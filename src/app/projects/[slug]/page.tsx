@@ -22,9 +22,32 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
   const project = getProjectBySlug(slug);
   if (!project) return { title: 'Project Not Found' };
 
+  const title = `${project.meta.title} — Case Study`;
+  const ogImage = project.meta.coverImage.endsWith('.svg')
+    ? '/images/og-image.png'
+    : project.meta.coverImage;
+
   return {
-    title: `${project.meta.title} — Case Study`,
+    title,
     description: project.meta.summary,
+    openGraph: {
+      type: 'article',
+      title,
+      description: project.meta.summary,
+      url: `/projects/${slug}`,
+      images: [
+        {
+          url: ogImage,
+          alt: project.meta.coverAlt,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description: project.meta.summary,
+      images: [ogImage],
+    },
   };
 }
 

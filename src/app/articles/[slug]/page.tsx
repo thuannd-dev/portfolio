@@ -23,6 +23,28 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
   return {
     title: article.meta.title,
     description: article.meta.summary,
+    openGraph: {
+      type: 'article',
+      title: article.meta.title,
+      description: article.meta.summary,
+      url: `/articles/${slug}`,
+      publishedTime: article.meta.publishedAt,
+      images: [
+        {
+          url: '/images/og-image.png',
+          width: 1200,
+          height: 630,
+          type: 'image/png',
+          alt: article.meta.title,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: article.meta.title,
+      description: article.meta.summary,
+      images: ['/images/og-image.png'],
+    },
   };
 }
 
