@@ -6,23 +6,22 @@ import { highlightsMetrics, type MetricItem } from '@/data/metrics';
 
 function AnimatedCounter({ item, active }: { item: MetricItem; active: boolean }) {
   const prefersReducedMotion = useReducedMotion();
-  const [display, setDisplay] = useState(
-    prefersReducedMotion ? item.value.toFixed(item.decimals ?? 0) : '0'
-  );
+  const targetText = item.value.toFixed(item.decimals ?? 0);
+  const [display, setDisplay] = useState(targetText);
+  const hasAnimatedRef = useRef(false);
 
   useEffect(() => {
-    if (!active || prefersReducedMotion) {
-      setDisplay(item.value.toFixed(item.decimals ?? 0));
+    if (!active || prefersReducedMotion || hasAnimatedRef.current) {
       return;
     }
 
+    hasAnimatedRef.current = true;
     let rafId = 0;
-    const duration = 900;
+    const duration = 850;
     const startTime = performance.now();
 
     const tick = (now: number) => {
       const progress = Math.min(1, (now - startTime) / duration);
-      // Cubic ease-out
       const eased = 1 - Math.pow(1 - progress, 3);
       const current = item.value * eased;
       setDisplay(current.toFixed(item.decimals ?? 0));
@@ -30,13 +29,13 @@ function AnimatedCounter({ item, active }: { item: MetricItem; active: boolean }
       if (progress < 1) {
         rafId = requestAnimationFrame(tick);
       } else {
-        setDisplay(item.value.toFixed(item.decimals ?? 0));
+        setDisplay(targetText);
       }
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [active, item.decimals, item.value, prefersReducedMotion]);
+  }, [active, item.decimals, item.value, prefersReducedMotion, targetText]);
 
   return (
     <span className="tabular-nums">
@@ -49,7 +48,7 @@ function AnimatedCounter({ item, active }: { item: MetricItem; active: boolean }
 
 export function MetricsStrip() {
   const ref = useRef<HTMLElement>(null);
-  const inView = useInView(ref, { once: true, margin: '-60px' });
+  const inView = useInView(ref, { once: true, amount: 0.15 });
 
   return (
     <section
@@ -62,7 +61,7 @@ export function MetricsStrip() {
         {highlightsMetrics.map((item, idx) => (
           <motion.div
             key={item.id}
-            initial={{ opacity: 0, y: 14 }}
+            initial={false}
             animate={inView ? { opacity: 1, y: 0 } : undefined}
             transition={{ duration: 0.45, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
             className="group relative flex flex-col justify-between px-6 py-8 transition-colors duration-200 hover:bg-[var(--bg-surface-hover)]/60 md:px-8"

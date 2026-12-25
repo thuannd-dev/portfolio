@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowDown, ArrowRight, FileText, MapPin } from 'lucide-react';
+import { ArrowDown, ArrowRight, FileText, Github, Linkedin, MapPin } from 'lucide-react';
 import { DecoderText } from '@/components/ui/decoder-text';
 import { profile } from '@/data/profile';
 
@@ -149,8 +149,8 @@ export function HeroSection() {
         </motion.div>
       </div>
 
-      {/* Subtle Scroll Cue */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] items-center px-6 pb-8 md:px-12">
+      {/* Subtle Scroll Cue + Quick Profile Verification Links */}
+      <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] flex-wrap items-center justify-between gap-4 px-6 pb-8 md:px-12">
         <a
           href="#highlights"
           className="group inline-flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--text-muted)] transition-colors hover:text-[var(--accent-primary)]"
@@ -160,6 +160,26 @@ export function HeroSection() {
           </span>
           Scroll to explore
         </a>
+
+        <div className="flex items-center gap-4 font-mono text-xs text-[var(--text-muted)] lg:hidden">
+          {profile.socials
+            .filter((s) => s.icon === 'github' || s.icon === 'linkedin')
+            .map((social) => {
+              const Icon = social.icon === 'github' ? Github : Linkedin;
+              return (
+                <a
+                  key={social.label}
+                  href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 transition-colors hover:text-[var(--accent-primary)]"
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{social.label}</span>
+                </a>
+              );
+            })}
+        </div>
       </div>
     </section>
   );
