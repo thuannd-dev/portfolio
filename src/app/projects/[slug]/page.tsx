@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
 
   const title = `${project.meta.title} — Case Study`;
   const ogImage = project.meta.coverImage.endsWith('.svg')
-    ? '/images/og-image.png'
+    ? '/images/og-cover.jpg'
     : project.meta.coverImage;
 
   return {

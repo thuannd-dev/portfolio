@@ -35,8 +35,14 @@ export const viewport: Viewport = {
   ],
 };
 
+const canonicalSiteUrl = profile.siteUrl.replace(/\/$/, '');
+const defaultOgImage = `${canonicalSiteUrl}/images/og-cover.jpg`;
+
 export const metadata: Metadata = {
-  metadataBase: new URL(profile.siteUrl),
+  metadataBase: new URL(canonicalSiteUrl),
+  alternates: {
+    canonical: '/',
+  },
   title: {
     default: `${profile.name} — AI & Full-Stack Software Engineer`,
     template: `%s · ${profile.name}`,
@@ -60,16 +66,17 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: profile.siteUrl,
+    url: `${canonicalSiteUrl}/`,
     siteName: `${profile.name} — Portfolio`,
     title: `${profile.name} — AI & Full-Stack Software Engineer`,
     description: profile.tagline,
     images: [
       {
-        url: '/images/og-image.png',
+        url: defaultOgImage,
+        secureUrl: defaultOgImage,
         width: 1200,
         height: 630,
-        type: 'image/png',
+        type: 'image/jpeg',
         alt: `${profile.name} — AI & Full-Stack Software Engineer Portfolio`,
       },
     ],
@@ -78,7 +85,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: `${profile.name} — AI & Full-Stack Software Engineer`,
     description: profile.tagline,
-    images: ['/images/og-image.png'],
+    images: [defaultOgImage],
   },
 };
 
