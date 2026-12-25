@@ -6,6 +6,7 @@ import { NotchedDivider } from '@/components/ui/notched-divider';
 import { StickyToc } from '@/components/mdx/sticky-toc';
 import { mdxComponents } from '@/components/mdx/mdx-components';
 import { compileMdxContent, getAllArticles, getArticleBySlug } from '@/lib/mdx';
+import { buildPageMetadata } from '@/lib/seo';
 
 interface ArticleDetailProps {
   params: Promise<{ slug: string }>;
@@ -20,32 +21,14 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
   const article = getArticleBySlug(slug);
   if (!article) return { title: 'Article Not Found' };
 
-  return {
+  return buildPageMetadata({
+    path: `/articles/${slug}`,
     title: article.meta.title,
     description: article.meta.summary,
-    openGraph: {
-      type: 'article',
-      title: article.meta.title,
-      description: article.meta.summary,
-      url: `/articles/${slug}`,
-      publishedTime: article.meta.publishedAt,
-      images: [
-        {
-          url: '/images/og-cover.jpg',
-          width: 1200,
-          height: 630,
-          type: 'image/jpeg',
-          alt: article.meta.title,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: article.meta.title,
-      description: article.meta.summary,
-      images: ['/images/og-cover.jpg'],
-    },
-  };
+    type: 'article',
+    imageAlt: article.meta.title,
+    publishedTime: article.meta.publishedAt,
+  });
 }
 
 export default async function ArticleDetailPage({ params }: ArticleDetailProps) {

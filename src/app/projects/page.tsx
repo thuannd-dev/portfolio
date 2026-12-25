@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { ProjectsArchive } from '@/components/sections/projects-archive';
 import { getAllProjects } from '@/lib/mdx';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
+  path: '/projects',
   title: 'Projects',
   description:
-    'Selected full-stack systems, backend architectures, and developer tools built with measurable performance and test coverage.',
-};
+    'Selected AI & full-stack software engineering case studies covering Hybrid GraphRAG, ReAct/MCP agents, Clean Architecture, and transactional .NET backend systems.',
+});
 
 export default function ProjectsPage() {
   const projects = getAllProjects();

@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { ArticlesList } from '@/components/sections/articles-list';
 import { getAllArticles } from '@/lib/mdx';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
+  path: '/articles',
   title: 'Articles',
   description:
-    'Engineering notes on backend architecture, distributed systems, databases, TypeScript, and web performance.',
-};
+    'Engineering notes on Hybrid GraphRAG retrieval, ReAct & MCP agent orchestration, .NET concurrency, Clean Architecture, and database reliability.',
+});
 
 export default function ArticlesPage() {
   const articles = getAllArticles();

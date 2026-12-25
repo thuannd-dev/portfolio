@@ -8,6 +8,7 @@ import { TiltFrame } from '@/components/ui/tilt-frame';
 import { StickyToc } from '@/components/mdx/sticky-toc';
 import { mdxComponents } from '@/components/mdx/mdx-components';
 import { compileMdxContent, getAllProjects, getProjectBySlug } from '@/lib/mdx';
+import { buildPageMetadata } from '@/lib/seo';
 
 interface ProjectPageProps {
   params: Promise<{ slug: string }>;
@@ -27,28 +28,14 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
     ? '/images/og-cover.jpg'
     : project.meta.coverImage;
 
-  return {
+  return buildPageMetadata({
+    path: `/projects/${slug}`,
     title,
     description: project.meta.summary,
-    openGraph: {
-      type: 'article',
-      title,
-      description: project.meta.summary,
-      url: `/projects/${slug}`,
-      images: [
-        {
-          url: ogImage,
-          alt: project.meta.coverAlt,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description: project.meta.summary,
-      images: [ogImage],
-    },
-  };
+    type: 'article',
+    imagePath: ogImage,
+    imageAlt: project.meta.coverAlt,
+  });
 }
 
 export default async function ProjectDetailPage({ params }: ProjectPageProps) {

@@ -3,12 +3,14 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { usesCategories } from '@/data/uses';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
+  path: '/uses',
   title: 'Uses',
   description:
     'Editors, engineering stack, DevOps tools, and workstation hardware I use daily to build software.',
-};
+});
 
 export default function UsesPage() {
   return (

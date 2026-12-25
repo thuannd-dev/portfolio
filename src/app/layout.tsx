@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/providers/theme-provider';
 import { VerticalSidebar } from '@/components/layout/vertical-sidebar';
 import { Footer } from '@/components/layout/footer';
 import { profile } from '@/data/profile';
+import { DEFAULT_OG_IMAGE_URL, SITE_URL } from '@/lib/seo';
 import './globals.css';
 
 const spaceGrotesk = Space_Grotesk({
@@ -35,14 +36,8 @@ export const viewport: Viewport = {
   ],
 };
 
-const canonicalSiteUrl = profile.siteUrl.replace(/\/$/, '');
-const defaultOgImage = `${canonicalSiteUrl}/images/og-cover.jpg`;
-
 export const metadata: Metadata = {
-  metadataBase: new URL(canonicalSiteUrl),
-  alternates: {
-    canonical: '/',
-  },
+  metadataBase: new URL(SITE_URL),
   title: {
     default: `${profile.name} — AI & Full-Stack Software Engineer`,
     template: `%s · ${profile.name}`,
@@ -66,14 +61,13 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: `${canonicalSiteUrl}/`,
     siteName: `${profile.name} — Portfolio`,
     title: `${profile.name} — AI & Full-Stack Software Engineer`,
     description: profile.tagline,
     images: [
       {
-        url: defaultOgImage,
-        secureUrl: defaultOgImage,
+        url: DEFAULT_OG_IMAGE_URL,
+        secureUrl: DEFAULT_OG_IMAGE_URL,
         width: 1200,
         height: 630,
         type: 'image/jpeg',
@@ -85,7 +79,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: `${profile.name} — AI & Full-Stack Software Engineer`,
     description: profile.tagline,
-    images: [defaultOgImage],
+    images: [DEFAULT_OG_IMAGE_URL],
   },
 };
 

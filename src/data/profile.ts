@@ -56,7 +56,7 @@ export const profile: ProfileData = {
   phone: '+84 346 427 469',
   email: 'thuannd.dev@gmail.com',
   resumeUrl: '/resume.pdf',
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
+  siteUrl: process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://thuannd.cv',
   about: {
     headline: 'Bridging enterprise .NET / Python engineering with reliable Agentic AI.',
     paragraphs: [

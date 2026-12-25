@@ -3,11 +3,13 @@ import { ArrowUpRight, FileText, MapPin, Phone } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { ContactForm } from '@/components/sections/contact-form';
 import { profile } from '@/data/profile';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
+  path: '/contact',
   title: 'Contact',
   description: `Get in touch with ${profile.name} regarding AI & Full-Stack Software Engineer roles (.NET / Python) or technical collaborations.`,
-};
+});
 
 export default function ContactPage() {
   return (
