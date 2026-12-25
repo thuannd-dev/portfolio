@@ -20,7 +20,7 @@ techStack:
   - "Qdrant (BGE-M3 + BM25)"
   - "Neo4j 5"
   - "MCP"
-  - "ASP.NET Core 8"
+  - "ASP.NET Core 8 / OData"
   - "PostgreSQL"
   - "Next.js 15 / React Flow"
   - "Docker / Nginx"
@@ -34,7 +34,7 @@ techStack:
 
 Large enterprise software engagements produce hundreds of interconnected specifications across **Japanese, English, and Vietnamese**—spanning UI designs, batch workflows, database designs, UT/IT test specifications, and RFPs. Vector-only RAG frequently misses exact cross-language identifiers and multi-hop structural dependencies (such as which screens, UI fields, and database tables are affected by a requirement change).
 
-Within a 12-engineer team at **FPT Software HCM**, I helped engineer an end-to-end **Hybrid GraphRAG & Agentic AI Platform** uniting hybrid vector/lexical search, Neo4j Knowledge Graph expansion, a configurable ReAct + MCP Agent engine, an ASP.NET Core management portal, and an embedded React Flow traceability workspace.
+Within a 12-engineer team at **FPT Software HCM**, I contributed across two well-defined engineering scopes on this **Hybrid GraphRAG & Agentic AI Platform**: serving as **End-to-End Owner** for the configurable **ReAct Agent, Skill, Tool & MCP Platform** (Python/FastAPI executor + ASP.NET Core 8/OData admin portal), and as a **Core Contributor** to **GraphRAG Indexing, Retrieval, Prompt Engineering, Automated QA Validation, and Visual Workspace Integration**.
 
 <MetricGrid
   items={[
@@ -58,9 +58,9 @@ Within a 12-engineer team at **FPT Software HCM**, I helped engineer an end-to-e
 
 ## Core Architectural Contributions
 
-### 1. Database-Driven Agent, Skill, Tool & MCP Registry
+### 1. ReAct Agent, Skill, Tool & MCP Platform (End-to-End Owner)
 
-Instead of hardcoding agent prompts or tool bindings in source code, we modeled an **8-table relational registry in PostgreSQL** managed via EF Core migrations and an **ASP.NET Core 8** admin portal (`AgentDefinitions`, `SkillDefinitions`, `AgentSkillBindings`, `ToolDefinitions`, `AgentToolBindings`, `AgentWebhooks`, `McpServerDefinitions`, `AgentMcpBindings`), alongside **30+ hot-updatable dynamic prompts** with safe fallback defaults.
+Instead of hardcoding agent prompts or tool bindings in source code, I designed and delivered an **8-table relational registry in PostgreSQL** backed by **ASP.NET Core 8** (**OData APIs**, **EF Core migrations**, **Razor Pages**) (`AgentDefinitions`, `SkillDefinitions`, `AgentSkillBindings`, `ToolDefinitions`, `AgentToolBindings`, `AgentWebhooks`, `McpServerDefinitions`, `AgentMcpBindings`), alongside maintaining **30+ hot-updatable dynamic prompts** with safe fallback defaults.
 
 <ShowcaseFigure
   src="/images/graphrag-agents-preview.png"
@@ -91,11 +91,11 @@ Complex multi-step queries (such as generating a Mermaid flowchart *and* cross-c
 
 - **Duplicate Tool-Call Prevention:** Tracks normalized `(tool_name, args)` hashes in `seen_calls` to break potential infinite tool loops immediately.
 - **Tiered Timeouts & MCP TTL Caching:** Enforces per-tool execution timeouts (`30s`) and caches dynamically discovered **MCP JSON-RPC** tool schemas with bounded TTL.
-- **Clean Memory Separation:** Separates persistent cross-turn conversation memory (error-filtered in PostgreSQL to prevent context poisoning) from ephemeral intra-turn ReAct tool messages.
+- **Clean Memory Separation & Context Hygiene:** Separates persistent cross-turn conversation memory (with resolved multi-turn context gaps and session-file size validation to prevent context poisoning) from ephemeral intra-turn ReAct tool messages.
 - **Real-Time SSE & Bearer Webhooks:** Streams live phase events (`agent_thinking`, `tool_call`, `tool_result`, `token`, `done`) over `/ask/start` → `/ask/stream/{id}` and exposes **BCrypt-verified Bearer Webhooks** for external CI/system invocation.
 
-### 4. Multilingual Hybrid GraphRAG, OpenXML QA & Embedded Graph Canvas
+### 4. GraphRAG Indexing, Retrieval, QA Validation & Visual Workspace (Core Contributor)
 
-- **Hybrid Retrieval:** Pairs **Qdrant** hybrid search (dense **BGE-M3** + sparse **BM25** with RRF fusion), **BGE-Reranker-V2-M3** Cross-Encoder reranking, and **Neo4j 5** Knowledge Graph traversal (1:1 synced via Global IDs) behind an **Nginx** gateway and multi-provider **LLM Bridge** (AWS Bedrock / Claude).
-- **Automated IT/UT Validation:** Built **.NET OpenXML SDK** parsers for structured Excel sheets and embedded flowcharts feeding checklist-driven validation (strict JSON findings), **saving the team several hours of manual review every week**.
-- **Interactive React Flow Workspace:** Embedded a **Next.js 15 + React 19 + React Flow + Zustand** visual graph workspace into the ASP.NET Core portal via **`postMessage`**, supporting in-canvas PDF citation traceability and **Human-in-the-loop** AI candidate review.
+- **Indexing & Hybrid Retrieval:** Built **dynamic JSON chunking**, universal/IT **Neo4j 5** graph builders, and **Cypher** retrieval queries (1:1 GID-synced with **Qdrant** hybrid search: dense **BGE-M3** + sparse **BM25** + **BGE-Reranker**) and fixed unified intent/domain/action routing bugs behind an **Nginx** gateway and multi-provider **LLM Bridge** (AWS Bedrock / Claude).
+- **Automated IT/UT Validation:** Implemented checklist-driven **IT/UT test-case cross-reference validation** (strict JSON findings) over **.NET OpenXML SDK** multi-sheet parsed specs, **saving the team several hours of manual review every week**.
+- **Full-Stack Portal & Embedded React Flow Workspace:** Built project document-status analytics, chat export/session-upload synchronization, and unified manual/auto background ingestion queues (`JobWorker`); embedded a **Next.js 15 + React 19 + React Flow + Zustand** visual graph workspace into ASP.NET Core via **`postMessage`** and refined Canvas, Sources, and Tasks UI/UX.

@@ -31,14 +31,14 @@ export const timelineEntries: TimelineEntry[] = [
     summary:
       'Core engineer (team of 12) on an Enterprise Hybrid GraphRAG & Agentic AI Platform analyzing multilingual (JP/EN/VI) software engineering specifications (UI, Batch, DB designs, UT/IT test specs, RFPs).',
     highlights: [
-      'Prompt & Context Engineering: Designed a PostgreSQL-backed dynamic prompt system (30+ hot-updatable templates with fallback) covering cross-lingual query rewriting (JP keyword augmentation), strict-JSON intent/scope/domain routing, anti-hallucination grounding, read-only Text2Cypher, rule-first LanguageGuard, and error-filtered conversation memory.',
-      'Hybrid GraphRAG & Retrieval: Engineered a multilingual pipeline combining Qdrant hybrid search (BGE-M3 + BM25 with RRF fusion), BGE-Reranker-V2-M3 Cross-Encoder reranking, and Neo4j Knowledge Graph expansion (1:1 synced via Global IDs) for Screen–UI–DB impact analysis and FlowWidget/Mermaid diagram generation behind Nginx & a multi-provider LLM Bridge.',
-      'ReAct Agent & MCP Engine: Architected an end-to-end ReAct AgentExecutor with two-stage dynamic skill activation, 32+ built-in RAG/Graph tools, custom HTTP tools, MCP JSON-RPC discovery (TTL caching), runtime guardrails, and SSE streaming completing complex multi-step analyses in 1–3 minutes.',
-      'Full-Stack Portal, QA Automation & Workspace: Built ASP.NET Core 8 + PostgreSQL management portals (Agents, Skills, Tools, MCP Servers, Prompts, Bearer Webhooks, LLM/RAG logging, crash-recoverable queues), integrated .NET OpenXML Excel/flowchart parsing with checklist-driven IT/UT validation saving several hours/week, and embedded a Next.js 15 + React Flow workspace via postMessage with PDF traceability & human-in-the-loop review.',
+      'GraphRAG Indexing, Retrieval & QA Validation (Core Contributor): Built dynamic JSON chunking, universal/IT Neo4j graph builders, and Cypher retrieval queries (1:1 GID-synced with Qdrant hybrid search: BGE-M3 + BM25 + BGE-Reranker). Fixed unified intent/domain/action routing bugs and implemented automated IT/UT test-case cross-reference validation (strict JSON findings) over .NET OpenXML multi-sheet parsed specs, saving the team several hours of manual review per week.',
+      'ReAct Agent, Skill, Tool & MCP Platform (End-to-End Owner): Designed and delivered the ReAct AgentExecutor (Python/FastAPI) and ASP.NET Core 8 + PostgreSQL admin portal (OData APIs, EF Core migrations, Razor Pages) supporting two-stage dynamic Skills, 32+ built-in RAG/Graph tools, custom HTTP tools, MCP JSON-RPC discovery (TTL caching), Bearer-secured Webhooks, runtime guardrails (loop prevention, tiered timeouts), and real-time SSE streaming for complex multi-step analyses completing in 1–3 minutes end-to-end.',
+      'Prompt & Context Engineering: Maintained PostgreSQL-backed dynamic prompts (30+ templates) for strict-JSON intent/scope routing, cross-lingual JP query rewriting, anti-hallucination grounding, read-only Text2Cypher, and checklist-driven QA review; resolved multi-turn context gaps and session-file size validation to prevent context poisoning.',
+      'Full-Stack Portal & Visual Workspace Integration: Built project document-status analytics, chat export/session-upload synchronization, and unified manual/auto background ingestion queues (JobWorker); embedded a Next.js 15 + React Flow visual graph workspace into ASP.NET Core via postMessage and refined Canvas, Sources, and Tasks UI/UX.',
     ],
     tags: [
       'Python / FastAPI',
-      'ASP.NET Core 8',
+      'ASP.NET Core 8 / OData',
       'Hybrid GraphRAG',
       'Qdrant',
       'Neo4j 5',
