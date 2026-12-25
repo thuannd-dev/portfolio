@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowDown, ArrowRight, FileText, Github, Linkedin, MapPin } from 'lucide-react';
 import { DecoderText } from '@/components/ui/decoder-text';
 import { profile } from '@/data/profile';
@@ -15,13 +15,19 @@ const HeroSphereCanvas = dynamic(
 
 export function HeroSection() {
   const [disciplineIdx, setDisciplineIdx] = useState(0);
+  const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
+    if (prefersReducedMotion) {
+      setDisciplineIdx(0);
+      return;
+    }
+
     const interval = setInterval(() => {
       setDisciplineIdx((prev) => (prev + 1) % profile.disciplines.length);
     }, 3400);
     return () => clearInterval(interval);
-  }, []);
+  }, [prefersReducedMotion]);
 
   return (
     <section
@@ -38,31 +44,9 @@ export function HeroSection() {
       />
 
       <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] flex-1 flex-col justify-center px-6 pb-16 pt-20 md:px-12 lg:pt-24">
-        {/* Top Metadata & Availability Strip */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="mb-8 flex flex-wrap items-center gap-3"
-        >
-          {profile.availability.active && (
-            <span className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/90 px-3.5 py-1.5 font-mono text-xs text-[var(--text-primary)] backdrop-blur-sm">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--accent-secondary)] opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--accent-secondary)]" />
-              </span>
-              {profile.availability.label}
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--text-muted)]">
-            <MapPin className="h-3.5 w-3.5" />
-            {profile.location} · {profile.timezone}
-          </span>
-        </motion.div>
-
         {/* Eyebrow Name (Sample #4 wide tracking + DecoderText) */}
         <motion.p
-          initial={{ opacity: 0 }}
+          initial={prefersReducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.4, delay: 0.08 }}
           className="mb-4 font-mono text-sm font-medium uppercase tracking-[0.28em] text-[var(--text-secondary)]"
@@ -72,10 +56,10 @@ export function HeroSection() {
 
         {/* Monumental Display Heading with Rotating Discipline */}
         <motion.h1
-          initial={{ opacity: 0, y: 18 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          className="max-w-4xl font-display text-5xl font-bold leading-[1.03] tracking-tight text-[var(--text-primary)] sm:text-6xl md:text-7xl lg:text-[5.25rem]"
+          className="w-full font-display text-[clamp(1.85rem,5.1vw,4.75rem)] font-bold leading-[1.08] tracking-tight text-[var(--text-primary)]"
         >
           <span className="flex items-center gap-4">
             <span>{profile.rolePrefix}</span>
@@ -85,17 +69,33 @@ export function HeroSection() {
             />
           </span>
 
-          <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="font-mono font-normal text-[var(--accent-primary)]">+</span>
-            <span className="relative inline-flex min-h-[1.15em] items-center overflow-hidden">
-              <AnimatePresence mode="wait">
+          <span className="mt-2.5 flex flex-nowrap items-start gap-x-2.5 sm:gap-x-3.5">
+            <span
+              aria-hidden="true"
+              className="shrink-0 py-0.5 font-mono font-normal text-[var(--accent-primary)]"
+            >
+              +
+            </span>
+            <span className="relative inline-grid min-w-0 items-start overflow-hidden">
+              {/* Invisible sizers reserve the exact tallest discipline height (0px CLS) */}
+              {profile.disciplines.map((item) => (
+                <span
+                  key={`sizer-${item}`}
+                  aria-hidden="true"
+                  className="invisible pointer-events-none col-start-1 row-start-1 select-none px-3 py-0.5 sm:whitespace-nowrap sm:px-3.5"
+                >
+                  {item}
+                </span>
+              ))}
+
+              <AnimatePresence mode="wait" initial={false}>
                 <motion.span
                   key={profile.disciplines[disciplineIdx]}
-                  initial={{ y: '45%', opacity: 0 }}
+                  initial={prefersReducedMotion ? false : { y: '45%', opacity: 0 }}
                   animate={{ y: '0%', opacity: 1 }}
-                  exit={{ y: '-45%', opacity: 0 }}
+                  exit={prefersReducedMotion ? undefined : { y: '-45%', opacity: 0 }}
                   transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                  className="inline-block rounded-lg bg-[var(--accent-highlight-bg)] px-3.5 py-0.5 text-[var(--accent-highlight-fg)]"
+                  className="col-start-1 row-start-1 w-fit justify-self-start rounded-lg bg-[var(--accent-highlight-bg)] px-3 py-0.5 text-[var(--accent-highlight-fg)] sm:whitespace-nowrap sm:px-3.5"
                 >
                   {profile.disciplines[disciplineIdx]}
                 </motion.span>
@@ -106,7 +106,7 @@ export function HeroSection() {
 
         {/* Concise SWE Value Proposition */}
         <motion.p
-          initial={{ opacity: 0, y: 16 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
           className="mt-7 max-w-2xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg"
@@ -116,7 +116,7 @@ export function HeroSection() {
 
         {/* Primary Action Row (Projects + CV + Contact) */}
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
           className="mt-9 flex flex-wrap items-center gap-4"
@@ -156,10 +156,15 @@ export function HeroSection() {
           className="group inline-flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--text-muted)] transition-colors hover:text-[var(--accent-primary)]"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-strong)] transition-colors group-hover:border-[var(--accent-primary)]">
-            <ArrowDown className="h-3.5 w-3.5 animate-bounce" />
+            <ArrowDown className="h-3.5 w-3.5 motion-safe:animate-bounce" />
           </span>
           Scroll to explore
         </a>
+
+        <span className="hidden items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)] lg:inline-flex">
+          <MapPin className="h-3.5 w-3.5" />
+          {profile.location}
+        </span>
 
         <div className="flex items-center gap-4 font-mono text-xs text-[var(--text-muted)] lg:hidden">
           {profile.socials
