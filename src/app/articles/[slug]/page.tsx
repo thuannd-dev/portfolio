@@ -56,7 +56,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
     notFound();
   }
 
-  const MDXContent = await compileMdxContent(article.content);
+  const { MDXContent, headings } = await compileMdxContent(article.content);
 
   return (
     <article className="mx-auto max-w-[var(--container-max)] px-6 py-16 md:px-12 md:py-24">
@@ -109,7 +109,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
         <div className="prose-mdx min-w-0">
           <MDXContent components={mdxComponents} />
         </div>
-        <StickyToc headings={article.headings} />
+        <StickyToc headings={headings} />
       </div>
     </article>
   );

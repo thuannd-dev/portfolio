@@ -46,40 +46,48 @@ export interface TocHeading {
   level: number;
 }
 
-function slugifyHeading(text: string): string {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[`*_~()[\]{}'":;,.!?/\\]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
+interface HastNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: unknown[];
 }
 
-export function extractHeadings(source: string): TocHeading[] {
-  const headings: TocHeading[] = [];
-  const lines = source.split(/\r?\n/);
-  let inCodeBlock = false;
+function isHastNode(value: unknown): value is HastNode {
+  return typeof value === 'object' && value !== null && 'type' in value;
+}
 
-  for (const line of lines) {
-    if (line.trim().startsWith('```')) {
-      inCodeBlock = !inCodeBlock;
-      continue;
-    }
-    if (inCodeBlock) continue;
+function getHastText(node: unknown): string {
+  if (!isHastNode(node)) return '';
+  if (node.type === 'text' && typeof node.value === 'string') {
+    return node.value;
+  }
+  if (!Array.isArray(node.children)) return '';
+  return node.children.map(getHastText).join('');
+}
 
-    const match = /^(#{2,3})\s+(.+)$/.exec(line.trim());
-    if (match) {
-      const level = match[1].length;
-      const rawText = match[2].replace(/[`*_~]/g, '').trim();
-      headings.push({
-        id: slugifyHeading(rawText),
-        text: rawText,
-        level,
+function collectHeadingsFromHast(node: unknown, out: TocHeading[]): void {
+  if (!isHastNode(node)) return;
+
+  if (node.type === 'element' && (node.tagName === 'h2' || node.tagName === 'h3')) {
+    const id = typeof node.properties?.id === 'string' ? node.properties.id : '';
+    const text = getHastText(node).trim();
+    if (id && text) {
+      out.push({
+        id,
+        text,
+        level: node.tagName === 'h2' ? 2 : 3,
       });
     }
+    return;
   }
 
-  return headings;
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) {
+      collectHeadingsFromHast(child, out);
+    }
+  }
 }
 
 export function estimateReadingTime(content: string): string {
@@ -149,7 +157,6 @@ export function getProjectBySlug(slug: string) {
   return {
     meta,
     content,
-    headings: extractHeadings(content),
     readingTime: estimateReadingTime(content),
   };
 }
@@ -180,16 +187,20 @@ export function getArticleBySlug(slug: string) {
   return {
     meta,
     content,
-    headings: extractHeadings(content),
   };
 }
 
 export async function compileMdxContent(source: string) {
+  const headings: TocHeading[] = [];
+
   const { default: MDXContent } = await evaluate(source, {
     ...runtime,
     remarkPlugins: [remarkGfm],
     rehypePlugins: [
       rehypeSlug,
+      () => (tree: unknown) => {
+        collectHeadingsFromHast(tree, headings);
+      },
       [
         rehypePrettyCode,
         {
@@ -203,5 +214,5 @@ export async function compileMdxContent(source: string) {
     ],
   });
 
-  return MDXContent;
+  return { MDXContent, headings };
 }

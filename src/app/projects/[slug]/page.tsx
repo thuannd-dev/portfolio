@@ -59,7 +59,7 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
     notFound();
   }
 
-  const MDXContent = await compileMdxContent(project.content);
+  const { MDXContent, headings } = await compileMdxContent(project.content);
   const allProjects = getAllProjects();
   const currentIdx = allProjects.findIndex((p) => p.slug === slug);
   const nextProject = allProjects[(currentIdx + 1) % allProjects.length];
@@ -179,7 +179,7 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
         <div className="prose-mdx min-w-0">
           <MDXContent components={mdxComponents} />
         </div>
-        <StickyToc headings={project.headings} />
+        <StickyToc headings={headings} />
       </div>
 
       {/* Next Project Footer Card */}
