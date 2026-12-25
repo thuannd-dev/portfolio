@@ -65,3 +65,185 @@ export function buildPageMetadata({
     },
   };
 }
+
+export function buildHomeJsonLd(): Record<string, unknown> {
+  const sameAs = profile.socials
+    .filter((social) => social.href.startsWith('http'))
+    .map((social) => social.href);
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Person',
+        '@id': `${SITE_URL}/#person`,
+        name: profile.name,
+        alternateName: [profile.vietnameseName, 'thuannd-dev'],
+        url: `${SITE_URL}/`,
+        image: `${SITE_URL}${profile.about.portraitUrl}`,
+        jobTitle: 'AI & Full-Stack Software Engineer (.NET / Python)',
+        description: profile.tagline,
+        email: `mailto:${profile.email}`,
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: 'Ho Chi Minh City',
+          addressCountry: 'VN',
+        },
+        worksFor: {
+          '@type': 'Organization',
+          name: 'FPT Software HCM',
+        },
+        alumniOf: {
+          '@type': 'CollegeOrUniversity',
+          name: 'FPT University HCM',
+        },
+        knowsAbout: [
+          'Artificial Intelligence',
+          'Hybrid GraphRAG',
+          'ReAct Agents',
+          'Model Context Protocol (MCP)',
+          'C#',
+          'ASP.NET Core',
+          'Python',
+          'FastAPI',
+          'TypeScript',
+          'Next.js',
+          'PostgreSQL',
+          'Qdrant',
+          'Neo4j',
+          'Clean Architecture',
+          'Domain-Driven Design',
+        ],
+        sameAs,
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${SITE_URL}/#website`,
+        url: `${SITE_URL}/`,
+        name: `${profile.name} — Portfolio`,
+        alternateName: 'thuannd.cv',
+        description: profile.tagline,
+        inLanguage: 'en',
+        author: { '@id': `${SITE_URL}/#person` },
+        publisher: { '@id': `${SITE_URL}/#person` },
+      },
+    ],
+  };
+}
+
+interface ArticleJsonLdOptions {
+  slug: string;
+  title: string;
+  summary: string;
+  publishedAt: string;
+  tags: string[];
+}
+
+export function buildArticleJsonLd({
+  slug,
+  title,
+  summary,
+  publishedAt,
+  tags,
+}: ArticleJsonLdOptions): Record<string, unknown> {
+  const url = `${SITE_URL}/articles/${slug}`;
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'BlogPosting',
+        '@id': `${url}#article`,
+        headline: title,
+        description: summary,
+        url,
+        mainEntityOfPage: {
+          '@type': 'WebPage',
+          '@id': url,
+        },
+        image: [DEFAULT_OG_IMAGE_URL],
+        datePublished: publishedAt,
+        dateModified: publishedAt,
+        inLanguage: 'en',
+        keywords: tags,
+        author: {
+          '@type': 'Person',
+          '@id': `${SITE_URL}/#person`,
+          name: profile.name,
+          url: `${SITE_URL}/`,
+        },
+        publisher: {
+          '@type': 'Person',
+          '@id': `${SITE_URL}/#person`,
+          name: profile.name,
+          url: `${SITE_URL}/`,
+        },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+          { '@type': 'ListItem', position: 2, name: 'Articles', item: `${SITE_URL}/articles` },
+          { '@type': 'ListItem', position: 3, name: title, item: url },
+        ],
+      },
+    ],
+  };
+}
+
+interface ProjectJsonLdOptions {
+  slug: string;
+  title: string;
+  summary: string;
+  coverImage: string;
+  techStack: string[];
+}
+
+export function buildProjectJsonLd({
+  slug,
+  title,
+  summary,
+  coverImage,
+  techStack,
+}: ProjectJsonLdOptions): Record<string, unknown> {
+  const url = `${SITE_URL}/projects/${slug}`;
+  const imageUrl = coverImage.endsWith('.svg')
+    ? DEFAULT_OG_IMAGE_URL
+    : coverImage.startsWith('http')
+      ? coverImage
+      : `${SITE_URL}${coverImage.startsWith('/') ? coverImage : `/${coverImage}`}`;
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'TechArticle',
+        '@id': `${url}#case-study`,
+        headline: `${title} — Case Study`,
+        description: summary,
+        url,
+        mainEntityOfPage: {
+          '@type': 'WebPage',
+          '@id': url,
+        },
+        image: [imageUrl],
+        inLanguage: 'en',
+        keywords: techStack,
+        author: {
+          '@type': 'Person',
+          '@id': `${SITE_URL}/#person`,
+          name: profile.name,
+          url: `${SITE_URL}/`,
+        },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+          { '@type': 'ListItem', position: 2, name: 'Projects', item: `${SITE_URL}/projects` },
+          { '@type': 'ListItem', position: 3, name: title, item: url },
+        ],
+      },
+    ],
+  };
+}

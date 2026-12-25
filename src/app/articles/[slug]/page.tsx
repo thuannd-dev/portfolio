@@ -5,8 +5,9 @@ import { ArrowLeft, Calendar, Clock } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { StickyToc } from '@/components/mdx/sticky-toc';
 import { mdxComponents } from '@/components/mdx/mdx-components';
+import { JsonLd } from '@/components/seo/json-ld';
 import { compileMdxContent, getAllArticles, getArticleBySlug } from '@/lib/mdx';
-import { buildPageMetadata } from '@/lib/seo';
+import { buildArticleJsonLd, buildPageMetadata } from '@/lib/seo';
 
 interface ArticleDetailProps {
   params: Promise<{ slug: string }>;
@@ -40,9 +41,17 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
   }
 
   const { MDXContent, headings } = await compileMdxContent(article.content);
+  const articleJsonLd = buildArticleJsonLd({
+    slug,
+    title: article.meta.title,
+    summary: article.meta.summary,
+    publishedAt: article.meta.publishedAt,
+    tags: article.meta.tags,
+  });
 
   return (
     <article className="mx-auto max-w-[var(--container-max)] px-6 py-16 md:px-12 md:py-24">
+      <JsonLd data={articleJsonLd} />
       <Link
         href="/articles"
         className="mb-10 inline-flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-[var(--text-muted)] transition-colors hover:text-[var(--accent-primary)]"

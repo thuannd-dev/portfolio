@@ -5,9 +5,10 @@ import { FeaturedProjectsSection } from '@/components/sections/featured-projects
 import { SkillsSection } from '@/components/sections/skills-section';
 import { ExperienceSection } from '@/components/sections/experience-section';
 import { AboutSection } from '@/components/sections/about-section';
+import { JsonLd } from '@/components/seo/json-ld';
 import { profile } from '@/data/profile';
 import { getFeaturedProjects } from '@/lib/mdx';
-import { buildPageMetadata } from '@/lib/seo';
+import { buildHomeJsonLd, buildPageMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = buildPageMetadata({
   path: '/',
@@ -16,9 +17,11 @@ export const metadata: Metadata = buildPageMetadata({
 
 export default function HomePage() {
   const featuredProjects = getFeaturedProjects();
+  const homeJsonLd = buildHomeJsonLd();
 
   return (
     <>
+      <JsonLd data={homeJsonLd} />
       <HeroSection />
       <MetricsStrip />
       <FeaturedProjectsSection projects={featuredProjects} />

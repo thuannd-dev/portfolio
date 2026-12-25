@@ -7,8 +7,9 @@ import { NotchedDivider } from '@/components/ui/notched-divider';
 import { TiltFrame } from '@/components/ui/tilt-frame';
 import { StickyToc } from '@/components/mdx/sticky-toc';
 import { mdxComponents } from '@/components/mdx/mdx-components';
+import { JsonLd } from '@/components/seo/json-ld';
 import { compileMdxContent, getAllProjects, getProjectBySlug } from '@/lib/mdx';
-import { buildPageMetadata } from '@/lib/seo';
+import { buildPageMetadata, buildProjectJsonLd } from '@/lib/seo';
 
 interface ProjectPageProps {
   params: Promise<{ slug: string }>;
@@ -47,12 +48,20 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
   }
 
   const { MDXContent, headings } = await compileMdxContent(project.content);
+  const projectJsonLd = buildProjectJsonLd({
+    slug,
+    title: project.meta.title,
+    summary: project.meta.summary,
+    coverImage: project.meta.coverImage,
+    techStack: project.meta.techStack,
+  });
   const allProjects = getAllProjects();
   const currentIdx = allProjects.findIndex((p) => p.slug === slug);
   const nextProject = allProjects[(currentIdx + 1) % allProjects.length];
 
   return (
     <article className="mx-auto max-w-[var(--container-max)] px-6 py-16 md:px-12 md:py-24">
+      <JsonLd data={projectJsonLd} />
       <Link
         href="/projects"
         className="mb-10 inline-flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-[var(--text-muted)] transition-colors hover:text-[var(--accent-primary)]"
