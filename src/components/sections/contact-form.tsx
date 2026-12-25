@@ -194,10 +194,20 @@ export function ContactForm() {
         {status === 'error' && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-[var(--radius-sm)] border border-red-500/40 bg-red-500/10 p-4 font-mono text-xs text-red-400"
+            className="flex flex-col gap-3 rounded-[var(--radius-sm)] border border-red-500/40 bg-red-500/10 p-4 font-mono text-xs text-red-500 sm:flex-row sm:items-center sm:justify-between"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{feedback}</span>
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{feedback}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyEmail}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-full border border-red-500/40 bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] sm:self-auto"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-[var(--accent-secondary)]" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? 'Copied!' : 'Copy Email'}
+            </button>
           </div>
         )}
 

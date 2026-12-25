@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTheme } from 'next-themes';
 import * as THREE from 'three';
+import { cn } from '@/lib/utils';
 
 const VERTEX_SHADER = /* glsl */ `
   uniform float uTime;
@@ -154,6 +155,8 @@ export function HeroSphereCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const materialRef = useRef<THREE.ShaderMaterial | null>(null);
   const { resolvedTheme } = useTheme();
+  const [webglReady, setWebglReady] = useState(false);
+  const [webglFailed, setWebglFailed] = useState(false);
 
   // Update shader palette smoothly when Dark / Light theme toggles
   useEffect(() => {
@@ -191,8 +194,19 @@ export function HeroSphereCanvas() {
         powerPreference: 'high-performance',
       });
     } catch {
+      setWebglFailed(true);
       return;
     }
+
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      setWebglFailed(true);
+    };
+    const onContextRestored = () => {
+      setWebglFailed(false);
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 100);
@@ -295,12 +309,17 @@ export function HeroSphereCanvas() {
 
     if (prefersReducedMotion) {
       renderer.render(scene, camera);
+      setWebglReady(true);
     } else {
+      renderer.render(scene, camera);
+      setWebglReady(true);
       rafId = requestAnimationFrame(renderFrame);
     }
 
     return () => {
       observer.disconnect();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('resize', updateSize);
       window.removeEventListener('pointermove', onPointerMove);
       if (rafId) cancelAnimationFrame(rafId);
@@ -311,11 +330,33 @@ export function HeroSphereCanvas() {
     };
   }, []);
 
+  const isLight = resolvedTheme === 'light';
+  const showFallback = webglFailed || !webglReady;
+
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 h-full w-full"
-    />
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* Static ambient gradient fallback when WebGL is unavailable, lost, or initializing */}
+      <div
+        className={cn(
+          'absolute inset-0 transition-opacity duration-700',
+          showFallback ? 'opacity-100' : 'opacity-0'
+        )}
+        style={{
+          background: isLight
+            ? 'radial-gradient(circle at 74% 48%, rgba(98, 201, 151, 0.24) 0%, rgba(180, 222, 40, 0.16) 24%, rgba(167, 196, 176, 0.18) 48%, transparent 72%)'
+            : 'radial-gradient(circle at 74% 48%, rgba(124, 240, 176, 0.22) 0%, rgba(200, 241, 53, 0.14) 24%, rgba(22, 57, 40, 0.26) 48%, transparent 72%)',
+        }}
+      />
+
+      {!webglFailed && (
+        <canvas
+          ref={canvasRef}
+          className={cn(
+            'absolute inset-0 h-full w-full transition-opacity duration-700',
+            webglReady ? 'opacity-100' : 'opacity-0'
+          )}
+        />
+      )}
+    </div>
   );
 }

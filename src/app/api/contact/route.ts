@@ -88,13 +88,28 @@ export async function POST(request: Request) {
       });
     }
 
-    // Local preview / unconfigured mode — allows verifying form UX before adding API key
-    console.info('[Portfolio Contact Demo]', { name, email, message });
+    // Fail safely in production when no email provider is configured so leads are never silently dropped
+    if (process.env.NODE_ENV === 'production') {
+      console.error(
+        '[Portfolio Contact] Missing RESEND_API_KEY and WEB3FORMS_ACCESS_KEY in production.'
+      );
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'MAIL_NOT_CONFIGURED',
+          error: `Contact form delivery is temporarily unavailable. Please copy my email (${profile.email}) and reach out directly.`,
+        },
+        { status: 503 }
+      );
+    }
+
+    // Local development preview mode — allows verifying form UX before adding an API key
+    console.info('[Portfolio Contact Dev Preview]', { name, email, message });
     return NextResponse.json({
       ok: true,
       mode: 'demo',
       message:
-        'Demo mode: form validated cleanly! Add RESEND_API_KEY or WEB3FORMS_ACCESS_KEY in .env.local to deliver live emails.',
+        'Local dev mode: form validated cleanly! Add RESEND_API_KEY or WEB3FORMS_ACCESS_KEY in .env.local to deliver live emails.',
     });
   } catch {
     return NextResponse.json(

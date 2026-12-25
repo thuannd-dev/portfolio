@@ -153,10 +153,7 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
 
       {/* Hero Visual */}
       <div className="my-12">
-        <TiltFrame
-          chromeLabel={`${project.meta.slug}.app`}
-          badge={project.meta.highlightMetric}
-        >
+        <TiltFrame chromeLabel={`${project.meta.slug}.app`}>
           <div className="relative aspect-video w-full overflow-hidden">
             <Image
               src={project.meta.heroImage ?? project.meta.coverImage}

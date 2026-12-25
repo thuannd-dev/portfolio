@@ -66,10 +66,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
                   aria-label={`Read ${project.title} case study`}
                   className="block focus-visible:outline-none"
                 >
-                  <TiltFrame
-                    chromeLabel={`${project.slug}.app`}
-                    badge={project.highlightMetric}
-                  >
+                  <TiltFrame chromeLabel={`${project.slug}.app`}>
                     <div className="relative aspect-video w-full overflow-hidden">
                       <Image
                         src={project.coverImage}
