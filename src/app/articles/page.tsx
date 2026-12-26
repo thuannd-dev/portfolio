@@ -22,8 +22,8 @@ export default function ArticlesPage() {
           Technical Articles & Notes
         </h1>
         <p className="text-base leading-relaxed text-[var(--text-secondary)]">
-          Practical write-ups on API reliability, clean architecture, database indexing, and
-          frontend performance — authored in MDX.
+          Engineering notes on multilingual Hybrid GraphRAG pipelines, bounded ReAct &amp; MCP
+          agent runtimes, and SQL Server concurrency in .NET backends.
         </p>
       </div>
 

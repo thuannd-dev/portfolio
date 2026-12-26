@@ -32,7 +32,7 @@ export function HeroSection() {
   return (
     <section
       id="intro"
-      className="relative flex min-h-[90vh] flex-col justify-between overflow-hidden border-b border-[var(--border-subtle)] bg-tech-dots"
+      className="relative flex min-h-[80vh] flex-col justify-between overflow-hidden border-b border-[var(--border-subtle)] bg-tech-dots md:min-h-[90vh]"
     >
       {/* Lightweight Three.js GLSL WebGL backdrop */}
       <HeroSphereCanvas />
@@ -43,15 +43,15 @@ export function HeroSection() {
         className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[var(--bg-primary)] via-[var(--bg-primary)]/75 to-transparent"
       />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] flex-1 flex-col justify-center px-6 pb-16 pt-20 md:px-12 lg:pt-24">
-        {/* Eyebrow Name (Sample #4 wide tracking + DecoderText) */}
+      <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] flex-1 flex-col justify-center px-6 pb-10 pt-12 md:px-12 md:pb-16 md:pt-20 lg:pt-24">
+        {/* Eyebrow Name (Vietnamese diacritics matching CV + DecoderText) */}
         <motion.p
           initial={prefersReducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.4, delay: 0.08 }}
-          className="mb-4 font-mono text-sm font-medium uppercase tracking-[0.28em] text-[var(--text-secondary)]"
+          className="mb-3.5 font-mono text-sm font-semibold uppercase tracking-[0.22em] text-[var(--text-secondary)] sm:mb-4 sm:text-[15px]"
         >
-          <DecoderText text={profile.name.toUpperCase()} delay={120} />
+          <DecoderText text={profile.vietnameseName.toLocaleUpperCase('vi-VN')} delay={120} />
         </motion.p>
 
         {/* Monumental Display Heading with Rotating Discipline */}
@@ -109,7 +109,7 @@ export function HeroSection() {
           initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-7 max-w-2xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg"
+          className="mt-5 max-w-2xl text-base leading-relaxed text-[var(--text-secondary)] sm:mt-7 sm:text-lg"
         >
           {profile.tagline}
         </motion.p>
@@ -119,7 +119,7 @@ export function HeroSection() {
           initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-9 flex flex-wrap items-center gap-4"
+          className="mt-7 flex flex-wrap items-center gap-3.5 sm:mt-9 sm:gap-4"
         >
           <Link
             href="#projects"
@@ -150,7 +150,7 @@ export function HeroSection() {
       </div>
 
       {/* Subtle Scroll Cue + Quick Profile Verification Links */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] flex-wrap items-center justify-between gap-4 px-6 pb-8 md:px-12">
+      <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] flex-wrap items-center justify-between gap-4 px-6 pb-6 md:px-12 md:pb-8">
         <a
           href="#highlights"
           className="group inline-flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--text-muted)] transition-colors hover:text-[var(--accent-primary)]"

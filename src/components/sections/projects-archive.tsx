@@ -9,59 +9,69 @@ import { TiltFrame } from '@/components/ui/tilt-frame';
 import type { ProjectFrontmatter } from '@/lib/mdx';
 import { cn } from '@/lib/utils';
 
-const CATEGORIES = ['All', 'AI & GraphRAG', 'Full-Stack', 'Backend'] as const;
+const CATEGORIES = ['All', 'AI & GraphRAG', '.NET Systems', 'Real-Time & Canvas'] as const;
 type CategoryFilter = (typeof CATEGORIES)[number];
+
+function matchesFilter(project: ProjectFrontmatter, category: CategoryFilter): boolean {
+  if (category === 'All') return true;
+  return project.disciplines.includes(category);
+}
 
 export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }) {
   const [selected, setSelected] = useState<CategoryFilter>('All');
 
-  const filtered =
-    selected === 'All'
-      ? projects
-      : projects.filter((p) => p.category.toLowerCase().includes(selected.toLowerCase()));
+  const filtered = projects.filter((project) => matchesFilter(project, selected));
 
   return (
-    <div className="space-y-12">
-      {/* Category Filter */}
+    <div className="space-y-10">
+      {/* Discipline Filter */}
       <div
-        role="tablist"
-        aria-label="Filter projects by discipline"
+        role="group"
+        aria-label="Filter projects by engineering focus"
         className="inline-flex flex-wrap gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
       >
         {CATEGORIES.map((category) => {
           const active = selected === category;
+          const count = projects.filter((p) => matchesFilter(p, category)).length;
           return (
             <button
               key={category}
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-pressed={active}
               onClick={() => setSelected(category)}
               className={cn(
-                'rounded-full px-4 py-1.5 font-mono text-xs transition-colors cursor-pointer',
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-xs transition-colors',
                 active
                   ? 'bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-fg)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               )}
             >
-              {category}
+              <span>{category}</span>
+              <span
+                className={cn(
+                  'text-[10px]',
+                  active ? 'opacity-80' : 'text-[var(--text-muted)]'
+                )}
+              >
+                ({count})
+              </span>
             </button>
           );
         })}
       </div>
 
       {/* Responsive Archive Grid */}
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-10">
         {filtered.map((project, idx) => (
           <motion.article
             key={project.slug}
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: idx * 0.05 }}
+            transition={{ duration: 0.32, delay: idx * 0.04 }}
             className="flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/65 p-5 transition-colors hover:border-[var(--border-accent)] sm:p-6"
           >
-            <Link href={`/projects/${project.slug}`} className="block">
-              <TiltFrame chromeLabel={`${project.slug}.app`} badge={project.year}>
+            <Link href={`/projects/${project.slug}`} className="block rounded-[var(--radius-lg)]">
+              <TiltFrame chromeLabel={project.previewLabel} badge={project.year}>
                 <div className="relative aspect-video w-full overflow-hidden">
                   <Image
                     src={project.coverImage}
@@ -74,8 +84,8 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
               </TiltFrame>
             </Link>
 
-            <div className="mt-6 flex flex-1 flex-col">
-              <div className="flex items-center justify-between font-mono text-xs text-[var(--text-muted)]">
+            <div className="mt-5 flex flex-1 flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-[var(--text-muted)]">
                 <span>{project.category}</span>
                 <span className="text-[var(--accent-secondary)]">{project.highlightMetric}</span>
               </div>
@@ -88,6 +98,8 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
                   {project.title}
                 </Link>
               </h2>
+
+              <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">{project.role}</p>
 
               <p className="mt-2.5 flex-1 text-sm leading-relaxed text-[var(--text-secondary)]">
                 {project.summary}
@@ -104,7 +116,7 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
                 ))}
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
                 <Link
                   href={`/projects/${project.slug}`}
                   className="group inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]"
@@ -114,7 +126,7 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
                 </Link>
 
                 <div className="flex items-center gap-3 font-mono text-xs text-[var(--text-secondary)]">
-                  {project.githubUrl && (
+                  {project.githubUrl ? (
                     <a
                       href={project.githubUrl}
                       target="_blank"
@@ -124,18 +136,18 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
                       <Github className="h-3.5 w-3.5" />
                       Code
                     </a>
-                  )}
-                  {project.liveUrl && (
+                  ) : null}
+                  {project.liveUrl ? (
                     <a
                       href={project.liveUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 hover:text-[var(--accent-primary)]"
                     >
-                      Demo
+                      Live Demo
                       <ArrowUpRight className="h-3.5 w-3.5" />
                     </a>
-                  )}
+                  ) : null}
                 </div>
               </div>
             </div>

@@ -19,8 +19,9 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: 'Projects', href: '/#projects', sectionId: 'projects', matchPrefix: '/projects' },
-  { label: 'Skills', href: '/#skills', sectionId: 'skills' },
   { label: 'Experience', href: '/#experience', sectionId: 'experience' },
+  { label: 'Skills', href: '/#skills', sectionId: 'skills' },
+  { label: 'About', href: '/#about', sectionId: 'about' },
   { label: 'Articles', href: '/articles', matchPrefix: '/articles' },
   { label: 'Uses', href: '/uses', matchPrefix: '/uses' },
   { label: 'Contact', href: '/contact', matchPrefix: '/contact' },
@@ -39,7 +40,7 @@ export function VerticalSidebar() {
       return;
     }
 
-    const sectionIds = ['intro', 'projects', 'skills', 'experience', 'about'];
+    const sectionIds = ['intro', 'projects', 'experience', 'skills', 'about'];
     const elements = sectionIds
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => Boolean(el));
@@ -112,7 +113,7 @@ export function VerticalSidebar() {
       {/* Desktop Fixed Vertical Rail (Sample #4 signature shell) */}
       <aside
         aria-label="Primary navigation"
-        className="fixed inset-y-0 left-0 z-40 hidden w-[var(--sidebar-width)] flex-col items-center justify-between gap-3 overflow-y-auto overflow-x-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-glass)] py-3.5 backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [@media(min-height:800px)]:gap-5 [@media(min-height:800px)]:py-7 lg:flex"
+        className="fixed inset-y-0 left-0 z-40 hidden w-[var(--sidebar-width)] flex-col items-center justify-between gap-2 overflow-y-auto overflow-x-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-glass)] py-2.5 backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [@media(min-height:800px)]:gap-5 [@media(min-height:800px)]:py-6 lg:flex"
       >
         <Link
           href="/"
@@ -121,12 +122,12 @@ export function VerticalSidebar() {
         >
           <Monogram
             label={profile.monogram}
-            className="h-9 w-9 [@media(min-height:800px)]:h-11 [@media(min-height:800px)]:w-11"
+            className="h-8 w-8 [@media(min-height:800px)]:h-11 [@media(min-height:800px)]:w-11"
           />
         </Link>
 
         <nav
-          className="flex shrink-0 flex-col items-center gap-3 [@media(min-height:800px)]:gap-5"
+          className="flex shrink-0 flex-col items-center gap-2 [@media(min-height:800px)]:gap-4"
           aria-label="Site sections"
         >
           {NAV_ITEMS.map((item) => {
@@ -136,7 +137,7 @@ export function VerticalSidebar() {
                 key={item.label}
                 href={item.href}
                 className={cn(
-                  'group relative flex items-center justify-center py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] transition-colors duration-200 [writing-mode:vertical-rl] rotate-180 [@media(min-height:800px)]:py-1 [@media(min-height:800px)]:text-[11px] [@media(min-height:800px)]:tracking-[0.18em]',
+                  'group relative flex items-center justify-center py-0.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.13em] transition-colors duration-200 [writing-mode:vertical-rl] rotate-180 [@media(min-height:800px)]:py-1 [@media(min-height:800px)]:text-[11px] [@media(min-height:800px)]:tracking-[0.18em]',
                   active
                     ? 'text-[var(--accent-primary)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -145,7 +146,7 @@ export function VerticalSidebar() {
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'absolute -right-[14px] top-1/2 h-4 w-[2px] -translate-y-1/2 transition-all duration-200 [@media(min-height:800px)]:h-5',
+                    'absolute -right-[14px] top-1/2 h-3.5 w-[2px] -translate-y-1/2 transition-all duration-200 [@media(min-height:800px)]:h-5',
                     active
                       ? 'bg-[var(--accent-primary)] opacity-100'
                       : 'bg-[var(--text-primary)] opacity-0 group-hover:opacity-40'
@@ -157,7 +158,7 @@ export function VerticalSidebar() {
           })}
         </nav>
 
-        <div className="flex shrink-0 flex-col items-center gap-2.5 [@media(min-height:800px)]:gap-4">
+        <div className="flex shrink-0 flex-col items-center gap-2 [@media(min-height:800px)]:gap-3.5">
           {profile.socials.map((social) => {
             const Icon =
               social.icon === 'github'
@@ -201,8 +202,8 @@ export function VerticalSidebar() {
       <header className="sticky top-0 z-40 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-5 py-3.5 backdrop-blur-md lg:hidden">
         <Link href="/" aria-label={`${profile.name} — Home`} className="flex items-center gap-3">
           <Monogram label={profile.monogram} className="h-9 w-9" />
-          <span className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-primary)]">
-            {profile.name}
+          <span className="font-mono text-xs font-semibold tracking-[0.08em] text-[var(--text-primary)]">
+            thuannd.cv
           </span>
         </Link>
 

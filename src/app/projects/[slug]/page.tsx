@@ -79,7 +79,7 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
             {project.meta.title}
           </h1>
           <p className="max-w-3xl text-lg leading-relaxed text-[var(--text-secondary)] sm:text-xl">
-            {project.meta.tagline} — {project.meta.summary}
+            {project.meta.tagline}
           </p>
         </div>
 
@@ -153,7 +153,7 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
 
       {/* Hero Visual */}
       <div className="my-12">
-        <TiltFrame chromeLabel={`${project.meta.slug}.app`}>
+        <TiltFrame chromeLabel={project.meta.previewLabel}>
           <div className="relative aspect-video w-full overflow-hidden">
             <Image
               src={project.meta.heroImage ?? project.meta.coverImage}

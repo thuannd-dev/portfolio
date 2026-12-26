@@ -71,6 +71,14 @@ describe('MDX content & public asset integrity', () => {
         Array.isArray(data.techStack) && data.techStack.length > 0,
         `${file}: techStack must be a non-empty array`
       );
+      assert.ok(
+        typeof data.previewLabel === 'string' && data.previewLabel.trim().length > 0,
+        `${file}: missing previewLabel`
+      );
+      assert.ok(
+        Array.isArray(data.disciplines) && data.disciplines.length > 0,
+        `${file}: disciplines must be a non-empty array`
+      );
       assert.equal(typeof data.order, 'number', `${file}: order must be a number`);
       assert.ok(!orders.has(data.order), `${file}: duplicate project order ${data.order}`);
       orders.add(data.order);

@@ -37,12 +37,12 @@ export const profile: ProfileData = {
   name: 'Nguyen Duong Thuan',
   vietnameseName: 'Nguyễn Dương Thuận',
   monogram: 'TN',
-  rolePrefix: 'AI & Full-Stack',
+  rolePrefix: 'Software Engineer',
   disciplines: [
-    'Software Engineer',
-    '.NET & Python Systems',
+    '.NET, Python & AI',
     'Hybrid GraphRAG',
-    'Agentic AI Platforms',
+    'Agentic AI Systems',
+    'Full-Stack Web',
   ],
   availability: {
     active: true,
@@ -50,7 +50,7 @@ export const profile: ProfileData = {
     detail: 'AI & Full-Stack Software Engineer (.NET / Python) · Ho Chi Minh City',
   },
   tagline:
-    'Proactive AI & Full-Stack Software Engineer building enterprise .NET / Python backend systems, Hybrid GraphRAG pipelines, ReAct Agent platforms, and clean full-stack web applications.',
+    'I build reliable .NET / Python backend systems, Hybrid GraphRAG pipelines, and clean full-stack web applications.',
   location: 'Ho Chi Minh City, Vietnam',
   timezone: 'ICT (UTC+7)',
   phone: '+84 346 427 469',

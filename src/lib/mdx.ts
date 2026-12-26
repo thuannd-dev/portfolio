@@ -25,6 +25,8 @@ export interface ProjectFrontmatter {
   heroImage?: string;
   heroAlt?: string;
   highlightMetric: string;
+  previewLabel: string;
+  disciplines: string[];
   techStack: string[];
   githubUrl?: string;
   liveUrl?: string;
@@ -133,6 +135,8 @@ export function getAllProjects(): ProjectFrontmatter[] {
       heroImage: data.heroImage ? String(data.heroImage) : undefined,
       heroAlt: data.heroAlt ? String(data.heroAlt) : undefined,
       highlightMetric: String(data.highlightMetric ?? ''),
+      previewLabel: String(data.previewLabel ?? 'Product Preview'),
+      disciplines: Array.isArray(data.disciplines) ? data.disciplines.map(String) : [],
       techStack: Array.isArray(data.techStack) ? data.techStack.map(String) : [],
       githubUrl: data.githubUrl ? String(data.githubUrl) : undefined,
       liveUrl: data.liveUrl ? String(data.liveUrl) : undefined,

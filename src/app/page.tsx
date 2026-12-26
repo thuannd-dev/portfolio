@@ -25,8 +25,8 @@ export default function HomePage() {
       <HeroSection />
       <MetricsStrip />
       <FeaturedProjectsSection projects={featuredProjects} />
-      <SkillsSection />
       <ExperienceSection />
+      <SkillsSection />
       <AboutSection />
     </>
   );

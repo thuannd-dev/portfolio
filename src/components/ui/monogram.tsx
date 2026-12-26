@@ -5,7 +5,7 @@ interface MonogramProps {
   className?: string;
 }
 
-export function Monogram({ label = 'AN', className }: MonogramProps) {
+export function Monogram({ label = 'TN', className }: MonogramProps) {
   return (
     <div
       className={cn(

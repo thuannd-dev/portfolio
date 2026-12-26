@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, Award, BadgeCheck, Briefcase, GraduationCap } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Award, BadgeCheck, Briefcase, GraduationCap } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { certifications, timelineEntries, type TimelineEntry } from '@/data/experience';
 import { cn } from '@/lib/utils';
@@ -28,22 +29,22 @@ export function ExperienceSection() {
     <section
       id="experience"
       aria-labelledby="experience-heading"
-      className="mx-auto max-w-[var(--container-max)] px-6 py-24 md:px-12 md:py-32"
+      className="mx-auto max-w-[var(--container-max)] scroll-mt-20 border-t border-[var(--border-subtle)] px-6 py-14 md:px-12 md:py-24"
     >
-      <div className="mb-14 flex flex-col justify-between gap-6 md:flex-row md:items-end">
-        <div className="space-y-4">
-          <NotchedDivider index="03" label="Background" />
+      <div className="mb-10 flex flex-col justify-between gap-5 md:mb-12 md:flex-row md:items-end">
+        <div className="space-y-3">
+          <NotchedDivider index="02" label="Background" />
           <h2
             id="experience-heading"
             className="font-display text-3xl font-bold text-[var(--text-primary)] sm:text-4xl md:text-5xl"
           >
-            Experience & Education
+            Experience &amp; Education
           </h2>
         </div>
 
-        {/* Filter Pills */}
+        {/* Filter Buttons */}
         <div
-          role="tablist"
+          role="group"
           aria-label="Filter timeline entries"
           className="inline-flex flex-wrap gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
         >
@@ -53,11 +54,10 @@ export function ExperienceSection() {
               <button
                 key={item.value}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => setFilter(item.value)}
                 className={cn(
-                  'rounded-full px-3.5 py-1.5 font-mono text-xs transition-colors cursor-pointer',
+                  'cursor-pointer rounded-full px-3.5 py-1.5 font-mono text-xs transition-colors',
                   active
                     ? 'bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-fg)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -71,7 +71,7 @@ export function ExperienceSection() {
       </div>
 
       {/* Vertical Technical Timeline */}
-      <div className="relative space-y-8 before:absolute before:left-[15px] before:top-3 before:bottom-3 before:w-px before:bg-[var(--border-strong)] md:before:left-[21px]">
+      <div className="relative space-y-5 before:absolute before:left-[15px] before:top-3 before:bottom-3 before:w-px before:bg-[var(--border-strong)] md:space-y-7 md:before:left-[21px]">
         {filtered.map((entry, idx) => {
           const TypeIcon =
             entry.type === 'experience'
@@ -83,11 +83,10 @@ export function ExperienceSection() {
           return (
             <motion.div
               key={entry.id}
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-50px' }}
-              transition={{ duration: 0.42, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
-              className="relative pl-12 md:pl-16"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.32, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+              className="relative pl-11 md:pl-16"
             >
               {/* Node Marker */}
               <div
@@ -103,9 +102,9 @@ export function ExperienceSection() {
               </div>
 
               {/* Card Body */}
-              <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-6 transition-colors duration-200 hover:border-[var(--border-accent)] md:p-8">
-                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                  <div className="flex flex-wrap items-center gap-2.5">
+              <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-5 transition-colors duration-200 hover:border-[var(--border-accent)] md:p-7">
+                <div className="flex flex-col justify-between gap-1.5 sm:flex-row sm:items-center">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-secondary)]">
                       {entry.period}
                     </span>
@@ -118,22 +117,22 @@ export function ExperienceSection() {
                   </span>
                 </div>
 
-                <h3 className="mt-3 font-display text-xl font-bold text-[var(--text-primary)] sm:text-2xl">
+                <h3 className="mt-2.5 font-display text-lg font-bold text-[var(--text-primary)] sm:text-2xl">
                   {entry.role}
                 </h3>
-                <p className="font-mono text-sm text-[var(--text-secondary)]">
+                <p className="font-mono text-xs text-[var(--text-secondary)] sm:text-sm">
                   {entry.organization}
                 </p>
 
-                <p className="mt-4 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+                <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
                   {entry.summary}
                 </p>
 
-                <ul className="mt-4 space-y-2.5">
+                <ul className="mt-3 space-y-2">
                   {entry.highlights.map((point) => (
                     <li
                       key={point}
-                      className="flex items-start gap-3 text-sm leading-relaxed text-[var(--text-secondary)]"
+                      className="flex items-start gap-2.5 text-sm leading-relaxed text-[var(--text-secondary)]"
                     >
                       <span
                         aria-hidden="true"
@@ -144,15 +143,27 @@ export function ExperienceSection() {
                   ))}
                 </ul>
 
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {entry.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-md bg-[var(--bg-primary)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-muted)] ring-1 ring-inset ring-[var(--border-subtle)]"
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                    {entry.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-md bg-[var(--bg-primary)] px-2 py-0.5 font-mono text-[11px] text-[var(--text-muted)] ring-1 ring-inset ring-[var(--border-subtle)] sm:px-2.5 sm:py-1"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+
+                  {entry.projectSlug ? (
+                    <Link
+                      href={`/projects/${entry.projectSlug}`}
+                      className="group inline-flex shrink-0 items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)] hover:underline"
                     >
-                      {tag}
-                    </span>
-                  ))}
+                      Read Case Study
+                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                    </Link>
+                  ) : null}
                 </div>
               </div>
             </motion.div>
@@ -161,41 +172,41 @@ export function ExperienceSection() {
       </div>
 
       {/* Certifications Strip */}
-      <div className="mt-16 border-t border-[var(--border-subtle)] pt-12">
-        <div className="mb-6 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">
+      <div className="mt-10 border-t border-[var(--border-subtle)] pt-8 md:mt-14 md:pt-10">
+        <div className="mb-5 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">
           <BadgeCheck className="h-4 w-4 text-[var(--accent-secondary)]" />
           Certifications &amp; Language
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3 md:gap-4">
           {certifications.map((cert) => (
             <div
               key={cert.id}
-              className="flex flex-col justify-between rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-5 transition-colors hover:border-[var(--border-accent)]"
+              className="flex flex-col justify-between rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-4 transition-colors hover:border-[var(--border-accent)] sm:p-5"
             >
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-secondary)]">
                   {cert.issuer}
                 </p>
-                <h3 className="mt-1.5 font-display text-lg font-bold text-[var(--text-primary)]">
+                <h3 className="mt-1 font-display text-base font-bold text-[var(--text-primary)] sm:text-lg">
                   {cert.title}
                 </h3>
-                <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                   {cert.detail}
                 </p>
               </div>
 
-              {cert.href && (
+              {cert.href ? (
                 <a
                   href={cert.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-4 inline-flex items-center gap-1 font-mono text-xs text-[var(--accent-primary)] hover:underline"
+                  className="mt-3 inline-flex items-center gap-1 font-mono text-xs text-[var(--accent-primary)] hover:underline"
                 >
                   View Certificate
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
-              )}
+              ) : null}
             </div>
           ))}
         </div>
