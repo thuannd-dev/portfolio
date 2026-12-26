@@ -48,8 +48,41 @@ function assertPublicAssetExists(assetPath, context) {
   assert.ok(stats.size > 0, `${context}: public asset "${assetPath}" is empty`);
 }
 
-describe('MDX content & public asset integrity', () => {
-  it('validates all project case studies, frontmatter, images, and diagram variants', () => {
+function extractBalancedArray(source, startIndex) {
+  const openBracket = source.indexOf('[', startIndex);
+  assert.ok(openBracket !== -1, 'Expected array opening bracket');
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let escaped = false;
+
+  for (let i = openBracket; i < source.length; i += 1) {
+    const ch = source[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (!inDouble && ch === "'") inSingle = !inSingle;
+    else if (!inSingle && ch === '"') inDouble = !inDouble;
+    else if (!inSingle && !inDouble) {
+      if (ch === '[') depth += 1;
+      else if (ch === ']') {
+        depth -= 1;
+        if (depth === 0) {
+          return { slice: source.slice(openBracket, i + 1), end: i + 1 };
+        }
+      }
+    }
+  }
+  throw new Error('Unterminated array in diagram-configs.ts');
+}
+
+describe('MDX content, diagram graph & public asset integrity', () => {
+  it('validates all project case studies, frontmatter, seoDescription, images, and diagram variants', () => {
     const projects = readMdxFiles(PROJECTS_DIR);
     assert.ok(projects.length > 0, 'Expected at least one project MDX file');
 
@@ -67,6 +100,13 @@ describe('MDX content & public asset integrity', () => {
         typeof data.summary === 'string' && data.summary.trim().length >= 20,
         `${file}: missing or too-short summary`
       );
+      assert.ok(
+        typeof data.seoDescription === 'string' &&
+          data.seoDescription.trim().length >= 20 &&
+          data.seoDescription.trim().length <= 165,
+        `${file}: seoDescription must be 20–165 chars`
+      );
+      assert.equal(typeof data.featured, 'boolean', `${file}: featured must be a boolean`);
       assert.ok(
         Array.isArray(data.techStack) && data.techStack.length > 0,
         `${file}: techStack must be a non-empty array`
@@ -88,12 +128,10 @@ describe('MDX content & public asset integrity', () => {
         assertPublicAssetExists(data.heroImage, `${file} heroImage`);
       }
 
-      // Verify every <ShowcaseFigure src="..." /> points to a real file
       for (const match of content.matchAll(/<ShowcaseFigure[\s\S]*?src="([^"]+)"/g)) {
         assertPublicAssetExists(match[1], `${file} ShowcaseFigure`);
       }
 
-      // Verify every <ArchitectureDiagram variant="..." /> exists in diagram-configs.ts
       for (const match of content.matchAll(/<ArchitectureDiagram[\s\S]*?variant="([^"]+)"/g)) {
         const variant = match[1];
         const hasKey =
@@ -105,7 +143,6 @@ describe('MDX content & public asset integrity', () => {
         );
       }
 
-      // Verify internal markdown cross-links point to real projects or articles
       for (const match of content.matchAll(/\]\(\/(projects|articles)\/([a-z0-9-]+)\)/g)) {
         const [, kind, slug] = match;
         const validSet = kind === 'projects' ? projectSlugs : articleSlugs;
@@ -117,7 +154,7 @@ describe('MDX content & public asset integrity', () => {
     }
   });
 
-  it('validates all engineering articles frontmatter, ISO publish dates, and cross-links', () => {
+  it('validates all engineering articles frontmatter, seoDescription, ISO dates, and cross-links', () => {
     const articles = readMdxFiles(ARTICLES_DIR);
     assert.ok(articles.length > 0, 'Expected at least one article MDX file');
     const projectSlugs = new Set(readMdxFiles(PROJECTS_DIR).map((p) => p.slug));
@@ -131,6 +168,12 @@ describe('MDX content & public asset integrity', () => {
       assert.ok(
         typeof data.summary === 'string' && data.summary.trim().length >= 20,
         `${file}: missing or too-short summary`
+      );
+      assert.ok(
+        typeof data.seoDescription === 'string' &&
+          data.seoDescription.trim().length >= 20 &&
+          data.seoDescription.trim().length <= 165,
+        `${file}: seoDescription must be 20–165 chars`
       );
       assert.match(
         String(data.publishedAt ?? ''),
@@ -153,9 +196,59 @@ describe('MDX content & public asset integrity', () => {
     }
   });
 
-  it('verifies core profile assets exist in public/', () => {
+  it('validates architecture diagram graph integrity (unique node IDs and valid edge endpoints)', () => {
+    const src = fs.readFileSync(DIAGRAM_CONFIG_FILE, 'utf8');
+    let searchPos = 0;
+    let verifiedViews = 0;
+
+    while (true) {
+      const nodesKey = src.indexOf('nodes: [', searchPos);
+      if (nodesKey === -1) break;
+
+      const nodesArr = extractBalancedArray(src, nodesKey);
+      const edgesKey = src.indexOf('edges: [', nodesArr.end);
+      assert.ok(edgesKey !== -1, 'Expected edges array following nodes array');
+      const edgesArr = extractBalancedArray(src, edgesKey);
+
+      const nodeIds = [...nodesArr.slice.matchAll(/\bid:\s*'([^']+)'/g)].map((m) => m[1]);
+      assert.ok(nodeIds.length > 0, 'Diagram view must define at least one node');
+      const uniqueIds = new Set(nodeIds);
+      assert.equal(
+        uniqueIds.size,
+        nodeIds.length,
+        `Duplicate node ID(s) detected in diagram view: ${nodeIds.join(', ')}`
+      );
+
+      const edgeIds = [...edgesArr.slice.matchAll(/\bid:\s*'([^']+)'/g)].map((m) => m[1]);
+      assert.ok(edgeIds.length > 0, 'Diagram view must define at least one edge');
+      assert.equal(new Set(edgeIds).size, edgeIds.length, 'Duplicate edge ID(s) detected');
+
+      for (const edgeMatch of edgesArr.slice.matchAll(/from:\s*'([^']+)'[\s\S]*?to:\s*'([^']+)'/g)) {
+        const [, from, to] = edgeMatch;
+        assert.ok(uniqueIds.has(from), `Edge references unknown source node "${from}"`);
+        assert.ok(uniqueIds.has(to), `Edge references unknown target node "${to}"`);
+      }
+
+      verifiedViews += 1;
+      searchPos = edgesArr.end;
+    }
+
+    assert.ok(verifiedViews >= 5, `Expected at least 5 diagram views, verified ${verifiedViews}`);
+  });
+
+  it('verifies core profile assets exist and legacy OG images are cleaned up', () => {
     assertPublicAssetExists('/resume.pdf', 'profile resumeUrl');
-    assertPublicAssetExists('/images/og-cover.jpg', 'default OpenGraph cover');
+    assertPublicAssetExists('/images/og-cover-v2.jpg', 'default OpenGraph cover v2');
     assertPublicAssetExists('/images/portrait-halfbody.jpg', 'profile portrait');
+    assert.equal(
+      fs.existsSync(path.join(PUBLIC_DIR, 'images', 'og-cover.jpg')),
+      false,
+      'Legacy og-cover.jpg should be removed'
+    );
+    assert.equal(
+      fs.existsSync(path.join(PUBLIC_DIR, 'images', 'og-image.png')),
+      false,
+      'Legacy og-image.png should be removed'
+    );
   });
 });

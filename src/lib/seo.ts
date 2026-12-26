@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { profile } from '@/data/profile';
 
 export const SITE_URL = profile.siteUrl.replace(/\/$/, '');
-export const DEFAULT_OG_IMAGE_PATH = '/images/og-cover.jpg';
+export const DEFAULT_OG_IMAGE_PATH = '/images/og-cover-v2.jpg';
 export const DEFAULT_OG_IMAGE_URL = `${SITE_URL}${DEFAULT_OG_IMAGE_PATH}`;
 
 interface PageMetadataOptions {
@@ -32,7 +32,7 @@ export function buildPageMetadata({
   const isDefaultCover = imagePath === DEFAULT_OG_IMAGE_PATH;
   const fullTitle = title
     ? `${title} · ${profile.name}`
-    : `${profile.name} — AI & Full-Stack Software Engineer`;
+    : `${profile.name} — Software Engineer (.NET, Python & AI)`;
 
   return {
     ...(title ? { title } : {}),
@@ -93,7 +93,7 @@ export function buildHomeJsonLd(): Record<string, unknown> {
           '@type': 'Organization',
           name: 'FPT Software HCM',
         },
-        alumniOf: {
+        affiliation: {
           '@type': 'CollegeOrUniversity',
           name: 'FPT University HCM',
         },
@@ -197,6 +197,7 @@ interface ProjectJsonLdOptions {
   summary: string;
   coverImage: string;
   techStack: string[];
+  updatedAt?: string;
 }
 
 export function buildProjectJsonLd({
@@ -205,6 +206,7 @@ export function buildProjectJsonLd({
   summary,
   coverImage,
   techStack,
+  updatedAt,
 }: ProjectJsonLdOptions): Record<string, unknown> {
   const url = `${SITE_URL}/projects/${slug}`;
   const imageUrl = coverImage.endsWith('.svg')
@@ -227,6 +229,7 @@ export function buildProjectJsonLd({
           '@id': url,
         },
         image: [imageUrl],
+        ...(updatedAt ? { dateModified: updatedAt } : {}),
         inLanguage: 'en',
         keywords: techStack,
         author: {

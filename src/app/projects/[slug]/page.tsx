@@ -9,7 +9,7 @@ import { StickyToc } from '@/components/mdx/sticky-toc';
 import { mdxComponents } from '@/components/mdx/mdx-components';
 import { JsonLd } from '@/components/seo/json-ld';
 import { compileMdxContent, getAllProjects, getProjectBySlug } from '@/lib/mdx';
-import { buildPageMetadata, buildProjectJsonLd } from '@/lib/seo';
+import { buildPageMetadata, buildProjectJsonLd, DEFAULT_OG_IMAGE_PATH } from '@/lib/seo';
 
 interface ProjectPageProps {
   params: Promise<{ slug: string }>;
@@ -26,13 +26,13 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
 
   const title = `${project.meta.title} — Case Study`;
   const ogImage = project.meta.coverImage.endsWith('.svg')
-    ? '/images/og-cover.jpg'
+    ? DEFAULT_OG_IMAGE_PATH
     : project.meta.coverImage;
 
   return buildPageMetadata({
     path: `/projects/${slug}`,
     title,
-    description: project.meta.summary,
+    description: project.meta.seoDescription,
     type: 'article',
     imagePath: ogImage,
     imageAlt: project.meta.coverAlt,
@@ -51,9 +51,10 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
   const projectJsonLd = buildProjectJsonLd({
     slug,
     title: project.meta.title,
-    summary: project.meta.summary,
+    summary: project.meta.seoDescription,
     coverImage: project.meta.coverImage,
     techStack: project.meta.techStack,
+    updatedAt: project.meta.updatedAt,
   });
   const allProjects = getAllProjects();
   const currentIdx = allProjects.findIndex((p) => p.slug === slug);

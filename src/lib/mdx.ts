@@ -6,41 +6,61 @@ import * as runtime from 'react/jsx-runtime';
 import remarkGfm from 'remark-gfm';
 import rehypeSlug from 'rehype-slug';
 import rehypePrettyCode from 'rehype-pretty-code';
+import { z } from 'zod';
 
 const CONTENT_ROOT = path.join(process.cwd(), 'content');
 
-export interface ProjectFrontmatter {
-  slug: string;
-  title: string;
-  tagline: string;
-  summary: string;
-  category: string;
-  year: string;
-  role: string;
-  timeline: string;
-  featured: boolean;
-  order: number;
-  coverImage: string;
-  coverAlt: string;
-  heroImage?: string;
-  heroAlt?: string;
-  highlightMetric: string;
-  previewLabel: string;
-  disciplines: string[];
-  techStack: string[];
-  githubUrl?: string;
-  liveUrl?: string;
-}
+const isoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected ISO date formatted as YYYY-MM-DD');
 
-export interface ArticleFrontmatter {
+const publicAssetPathSchema = z
+  .string()
+  .min(2)
+  .startsWith('/', 'Asset path must start with "/"');
+
+const projectFrontmatterSchema = z.object({
+  title: z.string().trim().min(2),
+  tagline: z.string().trim().min(10),
+  summary: z.string().trim().min(20),
+  seoDescription: z.string().trim().min(20).max(165),
+  category: z.string().trim().min(2),
+  year: z.string().trim().regex(/^\d{4}$/, 'Year must be a 4-digit string'),
+  role: z.string().trim().min(2),
+  timeline: z.string().trim().min(4),
+  updatedAt: isoDateSchema.optional(),
+  featured: z.boolean(),
+  order: z.number().int().positive(),
+  coverImage: publicAssetPathSchema,
+  coverAlt: z.string().trim().min(5),
+  heroImage: publicAssetPathSchema.optional(),
+  heroAlt: z.string().trim().min(5).optional(),
+  highlightMetric: z.string().trim().min(2),
+  previewLabel: z.string().trim().min(2),
+  disciplines: z.array(z.string().trim().min(1)).min(1),
+  techStack: z.array(z.string().trim().min(1)).min(1),
+  githubUrl: z.string().url().optional(),
+  liveUrl: z.string().url().optional(),
+});
+
+const articleFrontmatterSchema = z.object({
+  title: z.string().trim().min(5),
+  summary: z.string().trim().min(20),
+  seoDescription: z.string().trim().min(20).max(165),
+  publishedAt: isoDateSchema,
+  updatedAt: isoDateSchema.optional(),
+  tags: z.array(z.string().trim().min(1)).min(1),
+  featured: z.boolean().optional().default(false),
+});
+
+export type ProjectFrontmatter = z.infer<typeof projectFrontmatterSchema> & {
   slug: string;
-  title: string;
-  summary: string;
-  publishedAt: string;
-  tags: string[];
-  featured?: boolean;
+};
+
+export type ArticleFrontmatter = z.infer<typeof articleFrontmatterSchema> & {
+  slug: string;
   readingTime: string;
-}
+};
 
 export interface TocHeading {
   id: string;
@@ -113,34 +133,25 @@ function readMdxDir(subdir: 'projects' | 'articles') {
       const fullPath = path.join(dir, file);
       const raw = fs.readFileSync(fullPath, 'utf-8');
       const { data, content } = matter(raw);
-      return { slug, data, content };
+      return { file, slug, data, content };
     });
 }
 
 export function getAllProjects(): ProjectFrontmatter[] {
   return readMdxDir('projects')
-    .map(({ slug, data }) => ({
-      slug,
-      title: String(data.title ?? slug),
-      tagline: String(data.tagline ?? ''),
-      summary: String(data.summary ?? ''),
-      category: String(data.category ?? 'Engineering'),
-      year: String(data.year ?? '2026'),
-      role: String(data.role ?? 'Full-Stack Engineer'),
-      timeline: String(data.timeline ?? ''),
-      featured: Boolean(data.featured),
-      order: Number(data.order ?? 99),
-      coverImage: String(data.coverImage ?? '/images/graphrag-chat-preview.png'),
-      coverAlt: String(data.coverAlt ?? String(data.title ?? slug)),
-      heroImage: data.heroImage ? String(data.heroImage) : undefined,
-      heroAlt: data.heroAlt ? String(data.heroAlt) : undefined,
-      highlightMetric: String(data.highlightMetric ?? ''),
-      previewLabel: String(data.previewLabel ?? 'Product Preview'),
-      disciplines: Array.isArray(data.disciplines) ? data.disciplines.map(String) : [],
-      techStack: Array.isArray(data.techStack) ? data.techStack.map(String) : [],
-      githubUrl: data.githubUrl ? String(data.githubUrl) : undefined,
-      liveUrl: data.liveUrl ? String(data.liveUrl) : undefined,
-    }))
+    .map(({ file, slug, data }) => {
+      const parsed = projectFrontmatterSchema.safeParse(data);
+      if (!parsed.success) {
+        const issues = parsed.error.issues
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join('; ');
+        throw new Error(`Invalid frontmatter in content/projects/${file}: ${issues}`);
+      }
+      return {
+        slug,
+        ...parsed.data,
+      };
+    })
     .sort((a, b) => a.order - b.order);
 }
 
@@ -167,15 +178,20 @@ export function getProjectBySlug(slug: string) {
 
 export function getAllArticles(): ArticleFrontmatter[] {
   return readMdxDir('articles')
-    .map(({ slug, data, content }) => ({
-      slug,
-      title: String(data.title ?? slug),
-      summary: String(data.summary ?? ''),
-      publishedAt: String(data.publishedAt ?? '2026-01-01'),
-      tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
-      featured: Boolean(data.featured),
-      readingTime: estimateReadingTime(content),
-    }))
+    .map(({ file, slug, data, content }) => {
+      const parsed = articleFrontmatterSchema.safeParse(data);
+      if (!parsed.success) {
+        const issues = parsed.error.issues
+          .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+          .join('; ');
+        throw new Error(`Invalid frontmatter in content/articles/${file}: ${issues}`);
+      }
+      return {
+        slug,
+        ...parsed.data,
+        readingTime: estimateReadingTime(content),
+      };
+    })
     .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
 }
 

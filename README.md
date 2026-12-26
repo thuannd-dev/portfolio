@@ -1,46 +1,64 @@
-# Full-Stack Software Engineer Portfolio
+# Nguyễn Dương Thuận — Software Engineer Portfolio (`thuannd.cv`)
 
-A fast, high-contrast Full-Stack Software Engineer portfolio built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Framer Motion**, **Three.js (custom GLSL)**, and **MDX + Shiki**.
+Personal Software Engineer portfolio & engineering blog built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Framer Motion**, **Three.js (custom GLSL)**, and **MDX + Shiki**.
 
-## Highlights
+Live site: [https://thuannd.cv](https://thuannd.cv)
 
-- **Obsidian + Electric Lime / Mint Design System** — Dark Mode by default with instant Light Mode toggle (`next-themes`).
-- **Vertical Sidebar Navigation** — Fixed desktop rail with scroll-spy active indicators, custom monogram, social links, and mobile slide-over drawer.
-- **Lightweight 3D Hero** — Custom Three.js GLSL displacement sphere loaded client-side only (`ssr: false`), pauses off-screen via `IntersectionObserver`, and respects `prefers-reduced-motion`.
-- **2.5D Interactive Project Previews** — Mouse-tilt frames with spotlight borders supporting both UI mockups and backend architecture diagrams.
-- **MDX Case Studies & Engineering Blog** — Drop `.mdx` files into `content/projects/` or `content/articles/` for automatic routing, Shiki dual-theme syntax highlighting, copy-code buttons, and sticky table of contents.
-- **Recruiter-First Home Layout** — Availability badge, downloadable CV, animated engineering highlights strip, interactive tech stack rows, and filterable experience/education timeline.
+---
 
-## Quick Start
+## Architecture & Engineering Highlights
+
+- **Obsidian + Electric Lime / Mint Design System** — Dark Mode default with Light Mode toggle (`next-themes`) and WCAG AA (`>= 4.5:1`) contrast across primary, secondary, and muted text tokens.
+- **No-JS Progressive Enhancement** — Core homepage content, project listings, and `/contact` (`POST /api/contact` with `303` redirect and zero PII in URLs) remain fully readable and functional even when JavaScript is disabled.
+- **Interactive Semantic SVG Architecture Diagrams** — Zoom/Pan, Fullscreen Lightbox with `inert` focus trap, `Fit` (`100%`) default, `Focus` (`160%`) node centering, synchronized `Diagram | Steps` mobile-friendly list view, keyboard `tablist` navigation, and `<noscript>` component summaries.
+- **Type-Safe MDX Case Studies & Articles** — Strict **Zod** build-time frontmatter validation, HAST-extracted Table of Contents (100% anchor parity with `rehype-slug`), Shiki dual-theme syntax highlighting, and bidirectional Case Study ↔ Article cross-links.
+- **Hardened Contact API (`/api/contact`)** — Dual JSON & URL-encoded form support, 16 KB payload cap (`413`), per-IP sliding-window rate limiting (`429`), honeypot spam filtering, 10s upstream timeouts (`504`), strict provider verification (`502`), and production `503 MAIL_NOT_CONFIGURED` fail-safe (zero PII logged in dev preview).
+- **SEO & Structured Data** — Per-route self-referencing canonicals, OpenGraph & Twitter cards (`/images/og-cover-v2.jpg`), `sitemap.xml`, `robots.txt`, and Schema.org JSON-LD (`Person`, `WebSite`, `TechArticle`, `BlogPosting`, `BreadcrumbList`).
+
+---
+
+## Local Development & Verification
 
 ```bash
-npm install
+# 1. Install dependencies
+npm ci
+
+# 2. Run local dev server (http://localhost:3000)
 npm run dev
+
+# 3. Full verification pipeline (matches GitHub Actions CI)
+npm run typecheck
+npm run lint
+npm run test:content
+npm run build
+npm run test:e2e
+
+# Or run all automated tests after build
+npm test
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+### Automated Test Suites (`tests/`)
 
-## Personalizing Your Content (5-Minute Swap)
+| Suite | Coverage |
+|---|---|
+| `tests/content.test.mjs` | MDX frontmatter integrity, public image/PDF existence, diagram graph consistency (unique IDs, valid edges), and internal cross-links |
+| `tests/build-output.test.mjs` | 100% TOC link ↔ rendered heading ID match, self-referencing canonicals & OG tags across all static routes (none on `404`), Schema.org JSON-LD (`affiliation`), SSR no-JS visibility (`opacity:0` guard), and meta description length |
+| `tests/contact-api.test.mjs` | Live `next start` tests covering `/contact` SSR POST form & status banners, `405` GET rejection, `400` Zod `fieldErrors` & malformed JSON, `413` oversized payload, `415` content-type, `429` rate limit, honeypot, no-JS `303` redirect with zero PII in `Location`, and production `503 MAIL_NOT_CONFIGURED` |
 
-All sample SWE data is intentionally separated from UI code:
+---
 
-1. **Personal Info & Links:** Edit `src/data/profile.ts` (name, monogram, tagline, email, GitHub, LinkedIn, bio).
-2. **HR Highlights / Metrics:** Edit `src/data/metrics.ts` (GPA, projects, test coverage, latency).
-3. **Skills & Stack:** Edit `src/data/skills.ts`.
-4. **Experience & Education:** Edit `src/data/experience.ts`.
-5. **Uses / Tools:** Edit `src/data/uses.ts`.
-6. **Projects & Articles:** Add or edit `.mdx` files in `content/projects/` and `content/articles/`.
-7. **CV & Images:** Replace `public/resume.pdf` and images in `public/images/`.
+## Environment Variables
 
-## Enabling Live Contact Form Emails
+Copy `.env.example` to `.env.local` for local testing, or configure in Vercel Project Settings for production:
 
-Copy `.env.example` to `.env.local` and set **either**:
+| Variable | Required | Description |
+|---|---|---|
+| `NEXT_PUBLIC_SITE_URL` | Production | Canonical site origin (e.g. `https://thuannd.cv`) |
+| `RESEND_API_KEY` | Production | Resend API key for live `/contact` email delivery |
+| `CONTACT_FROM_EMAIL` | Production | Verified sender address (e.g. `Portfolio Contact <contact@thuannd.cv>`) |
+| `CONTACT_TO_EMAIL` | Optional | Inbox destination for contact form messages (defaults to `profile.email`) |
+| `WEB3FORMS_ACCESS_KEY` | Optional | Alternative mail forwarding provider if Resend is not set |
+| `CONTACT_RATE_LIMIT_MAX` | Optional | Max valid submissions per IP per 10 minutes (defaults to `5`) |
 
-- `RESEND_API_KEY` (Recommended — free 3,000 emails/month at [resend.com](https://resend.com)), **or**
-- `WEB3FORMS_ACCESS_KEY` (Free forwarding at [web3forms.com](https://web3forms.com)).
-
-Without an API key, `/contact` runs cleanly in demo validation mode for local preview.
-
-## Deployment (Vercel)
-
-Push this folder to GitHub, import the repository in [Vercel](https://vercel.com), add `NEXT_PUBLIC_SITE_URL` and `RESEND_API_KEY` in Environment Variables, and deploy.
+- **Local Development (`NODE_ENV !== 'production'`):** Without mail provider keys, `/api/contact` validates requests cleanly and returns a local preview confirmation without sending real emails or logging PII.
+- **Production (`NODE_ENV === 'production'`):** Without mail provider keys, `/api/contact` returns HTTP `503` (`MAIL_NOT_CONFIGURED`) and directs visitors to copy/use direct `mailto:` so messages are never silently dropped.

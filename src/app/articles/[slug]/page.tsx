@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
   return buildPageMetadata({
     path: `/articles/${slug}`,
     title: article.meta.title,
-    description: article.meta.summary,
+    description: article.meta.seoDescription,
     type: 'article',
     imageAlt: article.meta.title,
     publishedTime: article.meta.publishedAt,

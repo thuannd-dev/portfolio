@@ -88,12 +88,17 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
       const canonical = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
       const ogUrl = html.match(/<meta property="og:url" content="([^"]+)"/)?.[1];
       const ogImage = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+      const description = html.match(/<meta name="description" content="([^"]+)"/)?.[1] ?? '';
 
       assert.equal(canonical, expectedUrl, `${rel}: canonical mismatch`);
       assert.equal(ogUrl, expectedUrl, `${rel}: og:url mismatch`);
       assert.ok(
         ogImage && ogImage.startsWith(`${SITE_URL}/`),
         `${rel}: missing or invalid og:image (${ogImage})`
+      );
+      assert.ok(
+        description.length >= 20 && description.length <= 165,
+        `${rel}: meta description length ${description.length} outside 20–165 chars`
       );
     }
 
@@ -116,6 +121,16 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
     assert.ok(
       Array.isArray(person.sameAs) && person.sameAs.length >= 2,
       'Person JSON-LD should link GitHub and LinkedIn in sameAs'
+    );
+    assert.equal(
+      person.affiliation?.name,
+      'FPT University HCM',
+      'Person JSON-LD should use affiliation (current student) for FPT University HCM'
+    );
+    assert.equal(
+      person.alumniOf,
+      undefined,
+      'Person JSON-LD must not claim alumniOf before graduation'
     );
 
     for (const slug of projectSlugs) {

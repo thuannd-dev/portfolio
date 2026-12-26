@@ -39,7 +39,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${profile.name} — AI & Full-Stack Software Engineer`,
+    default: `${profile.name} — Software Engineer (.NET, Python & AI)`,
     template: `%s · ${profile.name}`,
   },
   description: profile.tagline,
@@ -62,7 +62,7 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     siteName: `${profile.name} — Portfolio`,
-    title: `${profile.name} — AI & Full-Stack Software Engineer`,
+    title: `${profile.name} — Software Engineer (.NET, Python & AI)`,
     description: profile.tagline,
     images: [
       {
@@ -71,13 +71,13 @@ export const metadata: Metadata = {
         width: 1200,
         height: 630,
         type: 'image/jpeg',
-        alt: `${profile.name} — AI & Full-Stack Software Engineer Portfolio`,
+        alt: `${profile.name} — Software Engineer (.NET, Python & AI) Portfolio`,
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${profile.name} — AI & Full-Stack Software Engineer`,
+    title: `${profile.name} — Software Engineer (.NET, Python & AI)`,
     description: profile.tagline,
     images: [DEFAULT_OG_IMAGE_URL],
   },

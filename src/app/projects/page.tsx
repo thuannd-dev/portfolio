@@ -8,7 +8,7 @@ export const metadata: Metadata = buildPageMetadata({
   path: '/projects',
   title: 'Projects',
   description:
-    'Selected AI & full-stack software engineering case studies covering Hybrid GraphRAG, ReAct/MCP agents, Clean Architecture, and transactional .NET backend systems.',
+    'Software engineering case studies covering Hybrid GraphRAG, ReAct/MCP agents, Clean Architecture, and transactional .NET backends.',
 });
 
 export default function ProjectsPage() {

@@ -106,7 +106,17 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
       `${SITE_URL}/contact`
     );
     const ogImage = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
-    assert.ok(ogImage && ogImage.startsWith(`${SITE_URL}/`), 'Missing /contact og:image');
+    assert.equal(
+      ogImage,
+      `${SITE_URL}/images/og-cover-v2.jpg`,
+      '/contact og:image should point to /images/og-cover-v2.jpg'
+    );
+
+    const imgRes = await fetch(`${baseUrl}/images/og-cover-v2.jpg`);
+    assert.equal(imgRes.status, 200);
+    const cacheControl = imgRes.headers.get('cache-control') ?? '';
+    assert.match(cacheControl, /max-age=3600/);
+    assert.doesNotMatch(cacheControl, /immutable/i);
     const formTag = html.match(/<form\b[^>]*>/i)?.[0] ?? '';
     assert.ok(formTag.length > 0, 'Missing <form> element on /contact SSR HTML');
     assert.match(
