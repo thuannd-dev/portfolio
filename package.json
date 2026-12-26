@@ -8,7 +8,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:content": "node --test tests/content.test.mjs",
+    "test:e2e": "node --test tests/build-output.test.mjs tests/contact-api.test.mjs",
+    "test": "node --test tests/content.test.mjs tests/build-output.test.mjs tests/contact-api.test.mjs"
   },
   "dependencies": {
     "@mdx-js/mdx": "^3.1.0",

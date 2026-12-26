@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+
+const ROOT = process.cwd();
+const BUILD_APP_DIR = path.join(ROOT, '.next', 'server', 'app');
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://thuannd.cv').replace(
+  /\/$/,
+  ''
+);
+
+function getSlugs(subdir) {
+  return fs
+    .readdirSync(path.join(ROOT, 'content', subdir))
+    .filter((file) => file.endsWith('.mdx'))
+    .map((file) => file.replace(/\.mdx$/, ''));
+}
+
+function readBuiltHtml(relHtmlPath) {
+  const fullPath = path.join(BUILD_APP_DIR, relHtmlPath);
+  assert.ok(
+    fs.existsSync(fullPath),
+    `Missing built HTML "${relHtmlPath}". Run "npm run build" before "npm run test:e2e".`
+  );
+  return fs.readFileSync(fullPath, 'utf8');
+}
+
+function parseJsonLdTypes(html, relHtmlPath) {
+  const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(match, `${relHtmlPath}: missing <script type="application/ld+json">`);
+  const parsed = JSON.parse(match[1]);
+  assert.equal(
+    parsed['@context'],
+    'https://schema.org',
+    `${relHtmlPath}: JSON-LD @context must be https://schema.org`
+  );
+  const graph = Array.isArray(parsed['@graph']) ? parsed['@graph'] : [parsed];
+  return { parsed, graph, types: graph.map((node) => node['@type']) };
+}
+
+describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
+  const projectSlugs = getSlugs('projects');
+  const articleSlugs = getSlugs('articles');
+
+  it('matches 100% of Table of Contents anchor links to rendered h2/h3 heading IDs', () => {
+    const pages = [
+      ...projectSlugs.map((slug) => `projects/${slug}.html`),
+      ...articleSlugs.map((slug) => `articles/${slug}.html`),
+    ];
+
+    let totalLinks = 0;
+    for (const rel of pages) {
+      const html = readBuiltHtml(rel);
+      const tocMatch = html.match(/<aside aria-label="Table of contents"[\s\S]*?<\/aside>/);
+      assert.ok(tocMatch, `${rel}: missing Table of contents aside`);
+
+      const hrefs = [...tocMatch[0].matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+      assert.ok(hrefs.length > 0, `${rel}: Table of contents has zero links`);
+
+      const headingIds = new Set(
+        [...html.matchAll(/<h[23][^>]*\sid="([^"]+)"/g)].map((m) => m[1])
+      );
+      const broken = hrefs.filter((id) => !headingIds.has(id));
+      assert.deepEqual(
+        broken,
+        [],
+        `${rel}: broken TOC anchor(s) not matching any rendered heading ID: ${broken.join(', ')}`
+      );
+      totalLinks += hrefs.length;
+    }
+
+    assert.ok(totalLinks > 0, 'Expected at least one verified TOC link');
+  });
+
+  it('emits self-referencing canonical, og:url, and og:image on every route and none on 404', () => {
+    const routeChecks = [
+      ['index.html', SITE_URL],
+      ['projects.html', `${SITE_URL}/projects`],
+      ['articles.html', `${SITE_URL}/articles`],
+      ['uses.html', `${SITE_URL}/uses`],
+      ['contact.html', `${SITE_URL}/contact`],
+      ...projectSlugs.map((slug) => [`projects/${slug}.html`, `${SITE_URL}/projects/${slug}`]),
+      ...articleSlugs.map((slug) => [`articles/${slug}.html`, `${SITE_URL}/articles/${slug}`]),
+    ];
+
+    for (const [rel, expectedUrl] of routeChecks) {
+      const html = readBuiltHtml(rel);
+      const canonical = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1];
+      const ogUrl = html.match(/<meta property="og:url" content="([^"]+)"/)?.[1];
+      const ogImage = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+
+      assert.equal(canonical, expectedUrl, `${rel}: canonical mismatch`);
+      assert.equal(ogUrl, expectedUrl, `${rel}: og:url mismatch`);
+      assert.ok(
+        ogImage && ogImage.startsWith(`${SITE_URL}/`),
+        `${rel}: missing or invalid og:image (${ogImage})`
+      );
+    }
+
+    const notFoundHtml = readBuiltHtml('_not-found.html');
+    const notFoundCanonical = notFoundHtml.match(/<link rel="canonical" href="([^"]+)"/);
+    assert.equal(
+      notFoundCanonical,
+      null,
+      '_not-found.html must not inherit a canonical URL pointing to the homepage'
+    );
+  });
+
+  it('embeds valid Schema.org JSON-LD on homepage, case studies, and articles', () => {
+    const homeHtml = readBuiltHtml('index.html');
+    const homeLd = parseJsonLdTypes(homeHtml, 'index.html');
+    assert.ok(homeLd.types.includes('Person'), 'index.html JSON-LD missing Person');
+    assert.ok(homeLd.types.includes('WebSite'), 'index.html JSON-LD missing WebSite');
+
+    const person = homeLd.graph.find((n) => n['@type'] === 'Person');
+    assert.ok(
+      Array.isArray(person.sameAs) && person.sameAs.length >= 2,
+      'Person JSON-LD should link GitHub and LinkedIn in sameAs'
+    );
+
+    for (const slug of projectSlugs) {
+      const rel = `projects/${slug}.html`;
+      const ld = parseJsonLdTypes(readBuiltHtml(rel), rel);
+      assert.ok(ld.types.includes('TechArticle'), `${rel}: missing TechArticle JSON-LD`);
+      assert.ok(ld.types.includes('BreadcrumbList'), `${rel}: missing BreadcrumbList JSON-LD`);
+    }
+
+    for (const slug of articleSlugs) {
+      const rel = `articles/${slug}.html`;
+      const ld = parseJsonLdTypes(readBuiltHtml(rel), rel);
+      assert.ok(ld.types.includes('BlogPosting'), `${rel}: missing BlogPosting JSON-LD`);
+      assert.ok(ld.types.includes('BreadcrumbList'), `${rel}: missing BreadcrumbList JSON-LD`);
+    }
+  });
+
+  it('renders real engineering metrics directly in SSR homepage HTML (no 0/10 regression)', () => {
+    const homeHtml = readBuiltHtml('index.html');
+    for (const metric of ['8.3/10', '32+', '30+', '745/990']) {
+      assert.ok(
+        homeHtml.includes(metric),
+        `index.html SSR output missing expected metric "${metric}"`
+      );
+    }
+  });
+});
