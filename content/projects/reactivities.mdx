@@ -112,3 +112,13 @@ public class IsHostRequirementHandler(
 ### 3. Automatic MediatR Validation Pipeline (`ValidationBehavior.cs`)
 
 Every CQRS command flows through a generic `IPipelineBehavior<TRequest, TResponse>` that resolves any registered **FluentValidation** validator automatically before reaching the handler—paired with typed **`Result<T>`** responses and clean API error mapping.
+
+## Technical Trade-offs & Lessons Learned
+
+- **5-Layer Clean Architecture + MediatR vs. Lightweight Vertical Slices:** Enforcing strict inward dependencies (`Domain → Application → Infrastructure/Persistence → API`) keeps cross-cutting concerns (`ValidationBehavior<T>`, `IsHostRequirement`, `IPhotoService`) cleanly decoupled and testable. The trade-off is extra indirection and boilerplate on simple CRUD handlers compared to minimal vertical slices.
+- **TanStack React Query + MobX Split vs. Single Global Store:** Offloading API caching, pagination, and optimistic updates to React Query eliminated manual stale-state synchronization while keeping MobX small and dedicated to UI filters. The trade-off is maintaining clear boundaries so server entities never leak into MobX observables.
+- **In-Memory SignalR Groups + SQLite vs. Distributed Backplane:** Scoped SignalR groups deliver instant event chat with minimal operational overhead, but remain single-instance—scaling horizontally across multiple API nodes would require migrating persistence to PostgreSQL/SQL Server and attaching a **Redis backplane** (or Azure SignalR Service).
+
+<Callout type="tip" title="Lessons Learned">
+  Pairing resource-based authorization (IsHostRequirement) with AsNoTracking() queries kept ownership checks fast without coupling controllers to persistence logic. For future production deployments, moving SQLite to PostgreSQL and adding integration tests over SignalR hub groups would be the next priority.
+</Callout>

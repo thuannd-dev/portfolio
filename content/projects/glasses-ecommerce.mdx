@@ -115,6 +115,12 @@ Result<Guid> transactionResult = await context.Database
 
 In `.github/workflows/main_glasses-ecommerce.yml`, every pull request validates both the **React 19 + Vite** bundle and **`.NET 9` Release** build, while merges to `main` publish a unified artifact and deploy to **Azure App Service** via `azure/login@v2` **OIDC (`id-token: write`)**—eliminating static publish credentials completely.
 
-<Callout type="tip" title="Query Performance Tuning">
-  Beyond explicit EF Core indexing on catalog and order queries, selectively applying IgnoreAutoIncludes() on heavy read projections eliminated unnecessary join chains and kept order reporting endpoints crisp.
+## Technical Trade-offs & Lessons Learned
+
+- **Pessimistic Locking (`UPDLOCK` + `Serializable`) vs. Optimistic Concurrency (`RowVersion`):** Under concurrent checkouts competing for limited frames, prescription lenses, and capped voucher quotas, optimistic concurrency triggers frequent conflict retries and rollbacks. Parameterized `WITH (UPDLOCK)` row locks inside `IsolationLevel.Serializable` guarantee zero overselling and phantom-free promotion counting—trading off some peak write throughput on hot SKUs and requiring tight lock scopes (which is why **GHN shipping calculation** runs strictly *outside* the SQL transaction).
+- **Upfront `UUIDv7` Idempotent Retry vs. Database-Generated Identity Keys:** With EF Core's `EnableRetryOnFailure()`, a transient network drop right after `COMMIT` can replay the transaction delegate. Generating a monotonic `UUIDv7` `orderId` upfront lets retries check `Orders.AnyAsync(o => o.Id == orderId)` cleanly without duplicate orders while keeping clustered index locality—at the trade-off of explicit `ChangeTracker.Clear()` discipline on every retry.
+- **Selective `IgnoreAutoIncludes()` vs. Uniform Eager Loading:** Because eyewear aggregates span deep graphs (`Frames → Variants → Stocks`, `Prescriptions → LensCoatingOptions`), selectively opting out of auto-includes on heavy catalog and reporting projections avoided unnecessary join chains—trading a bit more explicit query mapping for consistently crisp read endpoints.
+
+<Callout type="tip" title="Lessons Learned & What I Would Evolve Next">
+  Isolating external HTTP I/O (shipping fee quotes, OCR, payment callbacks) outside database locks was the highest-leverage reliability decision. At larger scale, I would introduce a transactional Outbox Pattern for post-checkout side effects (emails and GHN parcel creation) and add automated concurrent load tests targeting the UPDLOCK checkout path.
 </Callout>

@@ -108,3 +108,12 @@ Meanwhile, `AuditLoggingInterceptor` serializes before/after JSON snapshots into
 
 - **Auto-Grading Pipeline:** Validates exam/enrollment status, guards against duplicate or deleted question IDs, grades each submitted answer, computes the normalized 10-point `FinalScore`, and syncs student `Grade` records automatically.
 - **Multi-Provider Auth & Reporting:** Integrates **Google & Facebook OAuth** + **JWT refresh token rotation**, **Excel import/export**, **dynamic PDF reports**, and **Hangfire** background job scheduling verified with **xUnit** unit tests.
+
+## Technical Trade-offs & Lessons Learned
+
+- **`CacheRepository<T>` Decorator (`IMemoryCache`) vs. Distributed Cache (Redis):** Wrapping `IGenericRepository<T>` transparently accelerates repeated course and catalog reads (`30s` sliding TTL + write invalidation) without leaking caching code into business services. The trade-off is process-local cache state—scaling horizontally across multiple API instances would require swapping the backing store to Redis (or `.NET HybridCache`) behind the same repository interface.
+- **EF Core Interceptors (`Modify`, `Audit`, `Slow SQL`) vs. Service-Level Hooks:** Centralizing soft deletes, before/after JSON audit snapshots, and slow-query detection inside EF Core interceptors ensures no service method can bypass audit logging or trigger an unlogged hard delete. The trade-off is implicit write-side behavior (`Remove()` silently becoming an `UPDATE` plus extra `AuditLog` writes) that demands strict global query filters so soft-deleted rows never leak into exam grading.
+
+<Callout type="tip" title="Lessons Learned">
+  Designing cross-cutting concerns through interfaces (Decorator + EF Core Interceptors) made the 3-layer codebase far easier to extend than scattering caching and logging across controllers. Next, I would add transactional consistency around exam submission grading + grade-table sync and expand xUnit coverage into Testcontainers-backed integration tests.
+</Callout>
