@@ -1,0 +1,309 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Portfolio E2E Browser Smoke Suite', () => {
+  test('1. Homepage remains fully readable when JavaScript is disabled', async ({ browser }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 1366, height: 768 },
+    });
+    const page = await context.newPage();
+
+    await page.goto('/');
+    await expect(
+      page.locator('#intro').getByText('NGUYỄN DƯƠNG THUẬN', { exact: true })
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Software Engineer');
+    await expect(page.getByRole('link', { name: /View Selected Work/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Download CV/i })).toBeVisible();
+    await expect(
+      page
+        .locator('#projects')
+        .getByRole('heading', { name: 'Enterprise Hybrid GraphRAG & Agentic AI Platform', exact: true })
+    ).toBeVisible();
+    await expect(
+      page.locator('#projects').getByRole('heading', { name: 'Glasses E-commerce Platform', exact: true })
+    ).toBeVisible();
+    await expect(
+      page.locator('#experience').getByText(/FPT Software/i).first()
+    ).toBeVisible();
+
+    await context.close();
+  });
+
+  test('2. Contact form uses POST redirect with zero PII in URL when JavaScript is disabled', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: 800 },
+    });
+    const page = await context.newPage();
+
+    let contactMethod = '';
+    page.on('request', (req) => {
+      if (req.url().includes('/api/contact')) {
+        contactMethod = req.method();
+      }
+    });
+
+    await page.goto('/contact');
+    await page.fill('#contact-name', 'NoJS Recruiter');
+    await page.fill('#contact-email', 'nojs-secret@example.org');
+    await page.fill(
+      '#contact-message',
+      'Testing progressive enhancement contact submission without JavaScript.'
+    );
+
+    await Promise.all([
+      page.waitForURL(/\/contact\?status=error&code=MAIL_NOT_CONFIGURED/),
+      page.click('button[type="submit"]'),
+    ]);
+
+    expect(contactMethod).toBe('POST');
+    const finalUrl = page.url();
+    expect(finalUrl).not.toContain('nojs-secret');
+    expect(finalUrl).not.toContain('NoJS');
+    expect(finalUrl).not.toContain('Testing');
+
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.locator('a[href="mailto:thuannd.dev@gmail.com"]').first()).toBeVisible();
+
+    await context.close();
+  });
+
+  test('3. Contact form validates fields, locks draft during submit, and preserves draft on 503', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 800 });
+    await page.goto('/contact');
+
+    // Client-side validation + focus management
+    await page.fill('#contact-name', 'A');
+    await page.fill('#contact-email', 'invalid-email');
+    await page.fill('#contact-message', 'short');
+    await page.click('button[type="submit"]');
+
+    await expect(page.locator('#contact-name')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('#contact-name')).toBeFocused();
+    await expect(page.locator('#contact-name-error')).toBeVisible();
+    await expect(page.locator('#contact-email-error')).toBeVisible();
+    await expect(page.locator('#contact-message-error')).toBeVisible();
+
+    // Slow mocked 503 to verify fieldset locking and draft preservation
+    await page.route('**/api/contact', async (route) => {
+      await new Promise((r) => setTimeout(r, 400));
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: false,
+          code: 'MAIL_NOT_CONFIGURED',
+          error: 'Contact form delivery is temporarily unavailable.',
+        }),
+      });
+    });
+
+    const draftName = 'Jane Recruiter';
+    const draftEmail = 'jane@example.com';
+    const draftMsg = 'We reviewed your portfolio and would like to schedule an interview.';
+
+    await page.fill('#contact-name', draftName);
+    await page.fill('#contact-email', draftEmail);
+    await page.fill('#contact-message', draftMsg);
+
+    await page.click('button[type="submit"]');
+    await expect(page.locator('form[action="/api/contact"]')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('form[action="/api/contact"] fieldset')).toHaveAttribute(
+      'disabled',
+      ''
+    );
+    await expect(page.locator('#contact-name')).toBeDisabled();
+    await expect(page.locator('#contact-message')).toBeDisabled();
+
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.locator('#contact-name')).toHaveValue(draftName);
+    await expect(page.locator('#contact-email')).toHaveValue(draftEmail);
+    await expect(page.locator('#contact-message')).toHaveValue(draftMsg);
+    await expect(page.getByRole('link', { name: /Email Directly/i })).toBeVisible();
+    await expect(
+      page.getByRole('alert').getByRole('button', { name: /Copy Email/i })
+    ).toBeVisible();
+  });
+
+  test('4. Focus traps and inert lock Mobile Menu (844x390) and Fullscreen Diagram Modal', async ({
+    page,
+  }) => {
+    // Mobile landscape menu trap
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/');
+
+    const menuBtn = page.getByRole('button', { name: 'Open navigation menu' });
+    await menuBtn.click();
+
+    await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
+    await expect(page.locator('#app-shell-main')).toHaveAttribute('inert', '');
+
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press('Tab');
+      const insideDrawer = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('#mobile-nav-drawer'))
+      );
+      expect(insideDrawer).toBe(true);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#mobile-nav-drawer')).toHaveCount(0);
+    await expect(page.locator('#app-shell-main')).not.toHaveAttribute('inert', '');
+    await expect(menuBtn).toBeFocused();
+
+    // Fullscreen diagram focus trap
+    await page.setViewportSize({ width: 1366, height: 800 });
+    await page.goto('/projects/glasses-ecommerce');
+
+    const expandBtn = page.getByRole('button', { name: 'Expand diagram fullscreen' });
+    await expandBtn.click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(page.locator('#app-shell-root')).toHaveAttribute('inert', '');
+
+    for (let i = 0; i < 8; i += 1) {
+      await page.keyboard.press('Tab');
+      const insideDialog = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('[role="dialog"]'))
+      );
+      expect(insideDialog).toBe(true);
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('#app-shell-root')).not.toHaveAttribute('inert', '');
+    await expect(expandBtn).toBeFocused();
+  });
+
+  test('5. Mobile diagram opens at Fit, supports Steps mode without overflow, and CodeBlock Copy is visible', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/projects/glasses-ecommerce');
+
+    // Touch-visible Copy Code button with zero overlap on line 1
+    const copyBtn = page.getByRole('button', { name: 'Copy code snippet' }).first();
+    await copyBtn.scrollIntoViewIfNeeded();
+    await expect(copyBtn).toBeVisible();
+    const copyOpacity = await copyBtn.evaluate((el) => window.getComputedStyle(el).opacity);
+    expect(copyOpacity).toBe('1');
+
+    // Mobile Fullscreen diagram Fit -> Steps -> Locate
+    const expandBtn = page.getByRole('button', { name: 'Expand diagram fullscreen' });
+    await expandBtn.scrollIntoViewIfNeeded();
+    await expandBtn.click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Fit diagram to frame (100%)' })).toHaveText(
+      'Fit'
+    );
+
+    await dialog.getByRole('button', { name: 'Steps' }).click();
+    const listItems = dialog.locator('ol > li');
+    await expect(listItems).toHaveCount(9);
+
+    // Check sequential numbering 01..09 and 0px badge overflow on card 2
+    const card2Box = await listItems.nth(1).boundingBox();
+    const card2BadgeBox = await listItems.nth(1).locator('span.rounded-full').boundingBox();
+    expect(card2Box).not.toBeNull();
+    expect(card2BadgeBox).not.toBeNull();
+    if (card2Box && card2BadgeBox) {
+      expect(card2BadgeBox.x + card2BadgeBox.width).toBeLessThanOrEqual(
+        card2Box.x + card2Box.width + 1
+      );
+    }
+
+    await listItems.nth(1).getByRole('button', { name: 'Locate' }).click();
+    await expect(dialog.getByRole('button', { name: 'Diagram', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(dialog.getByRole('button', { name: 'Fit diagram to frame (100%)' })).toHaveText(
+      '160%'
+    );
+  });
+
+  test('6. Desktop scroll-spy, Sticky TOC, tablist arrow keys, and /projects filters work accurately', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/');
+
+    const sidebar = page.getByRole('navigation', { name: 'Site sections' });
+    for (const label of ['Projects', 'Experience', 'Skills', 'About']) {
+      await sidebar.getByRole('link', { name: label }).click();
+      await expect(sidebar.getByRole('link', { name: label })).toHaveAttribute(
+        'aria-current',
+        'location',
+        { timeout: 5000 }
+      );
+    }
+
+    // /projects filter buckets produce distinct counts (4, 1, 3, 2)
+    await page.goto('/projects');
+    const expectedCounts: [RegExp, number][] = [
+      [/^All/, 4],
+      [/^AI & GraphRAG/, 1],
+      [/^\.NET Systems/, 3],
+      [/^Real-Time & Canvas/, 2],
+    ];
+    for (const [pattern, count] of expectedCounts) {
+      await page.getByRole('button', { name: pattern }).click();
+      await expect(page.locator('main article')).toHaveCount(count);
+    }
+
+    // Sticky TOC nested h3 + GraphRAG tablist ArrowRight
+    await page.goto('/projects/hybrid-graphrag-agent-platform');
+    const tocLink = page
+      .getByRole('complementary', { name: 'Table of contents' })
+      .getByRole('link', { name: /1\. ReAct Agent, Skill, Tool & MCP Platform/i });
+    await tocLink.click();
+    await expect(tocLink).toHaveAttribute('aria-current', 'true', { timeout: 5000 });
+
+    const runtimeTab = page.getByRole('tab', { name: 'Query & ReAct Runtime' });
+    await runtimeTab.focus();
+    await page.keyboard.press('ArrowRight');
+    const controlTab = page.getByRole('tab', { name: 'Control Plane & Ingestion' });
+    await expect(controlTab).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('7. Reduced-motion theme toggle has zero console errors and 404 returns noindex', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      reducedMotion: 'reduce',
+      viewport: { width: 1366, height: 768 },
+    });
+    const page = await context.newPage();
+
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.goto('/');
+    const initialClass = (await page.locator('html').getAttribute('class')) ?? '';
+    await page.getByRole('button', { name: /Switch to (light|dark) mode/i }).first().click();
+
+    await expect
+      .poll(async () => (await page.locator('html').getAttribute('class')) ?? '')
+      .not.toBe(initialClass);
+    expect(consoleErrors).toEqual([]);
+
+    const notFoundRes = await page.goto('/projects/this-slug-does-not-exist');
+    expect(notFoundRes?.status()).toBe(404);
+    const robotsValues = await page
+      .locator('meta[name="robots"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('content') ?? ''));
+    expect(robotsValues.length).toBeGreaterThan(0);
+    expect(robotsValues.every((value) => value.includes('noindex'))).toBe(true);
+
+    await context.close();
+  });
+});

@@ -32,8 +32,9 @@ npm run lint
 npm run test:content
 npm run build
 npm run test:e2e
+npm run test:browser
 
-# Or run all automated tests after build
+# Or run all fast Node tests after build
 npm test
 ```
 
@@ -44,6 +45,7 @@ npm test
 | `tests/content.test.mjs` | MDX frontmatter integrity, public image/PDF existence, diagram graph consistency (unique IDs, valid edges), and internal cross-links |
 | `tests/build-output.test.mjs` | 100% TOC link ↔ rendered heading ID match, self-referencing canonicals & OG tags across all static routes (none on `404`), Schema.org JSON-LD (`affiliation`), SSR no-JS visibility (`opacity:0` guard), and meta description length |
 | `tests/contact-api.test.mjs` | Live `next start` tests covering `/contact` SSR POST form & status banners, `405` GET rejection, `400` Zod `fieldErrors` & malformed JSON, `413` oversized payload, `415` content-type, `429` rate limit, honeypot, no-JS `303` redirect with zero PII in `Location`, and production `503 MAIL_NOT_CONFIGURED` |
+| `tests/e2e/portfolio.spec.ts` | Playwright Chromium browser smoke tests (`npm run test:browser`): no-JS homepage & no-JS Contact POST, draft locking during slow submit, Mobile Menu & Diagram focus traps + `inert`, Mobile Diagram `Fit`/`Steps`/`Locate`, Scroll-Spy & Sticky TOC, Reduced Motion theme toggle, and `404` `noindex` |
 
 ---
 
