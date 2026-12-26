@@ -99,13 +99,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             Skip to main content
           </a>
 
-          <VerticalSidebar />
+          <div id="app-shell-root">
+            <VerticalSidebar />
 
-          <div className="flex min-h-screen flex-col lg:pl-[var(--sidebar-width)]">
-            <main id="main-content" className="flex-1">
-              {children}
-            </main>
-            <Footer />
+            <div
+              id="app-shell-main"
+              className="flex min-h-screen flex-col lg:pl-[var(--sidebar-width)]"
+            >
+              <main id="main-content" className="flex-1">
+                {children}
+              </main>
+              <Footer />
+            </div>
           </div>
         </ThemeProvider>
       </body>

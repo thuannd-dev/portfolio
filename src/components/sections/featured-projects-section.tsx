@@ -1,8 +1,5 @@
-'use client';
-
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Github } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { TiltFrame } from '@/components/ui/tilt-frame';
@@ -46,12 +43,8 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
           const indexText = `0${idx + 1}`;
 
           return (
-            <motion.article
+            <article
               key={project.slug}
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-60px' }}
-              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
               className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-12"
             >
               {/* 2.5D Interactive Preview Column */}
@@ -170,7 +163,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
                   ) : null}
                 </div>
               </div>
-            </motion.article>
+            </article>
           );
         })}
       </div>

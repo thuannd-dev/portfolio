@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion, useInView } from 'framer-motion';
+import { useInView } from 'framer-motion';
 import { ArrowRight, Check, Copy, FileText, Terminal } from 'lucide-react';
 import { DecoderText } from '@/components/ui/decoder-text';
 import { NotchedDivider } from '@/components/ui/notched-divider';
@@ -35,13 +35,7 @@ export function AboutSection() {
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-14">
           {/* Narrative Column */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-60px' }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-5 lg:col-span-7"
-          >
+          <div className="space-y-5 lg:col-span-7">
             <h2
               ref={headingRef}
               id="about-heading"
@@ -92,16 +86,10 @@ export function AboutSection() {
                 View Resume PDF
               </a>
             </div>
-          </motion.div>
+          </div>
 
           {/* Editorial Portrait Column */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-60px' }}
-            transition={{ duration: 0.5, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className="mx-auto w-full max-w-[300px] sm:max-w-[340px] lg:col-span-5 lg:max-w-none"
-          >
+          <div className="mx-auto w-full max-w-[300px] sm:max-w-[340px] lg:col-span-5 lg:max-w-none">
             <div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2.5 shadow-[var(--shadow-card)] sm:p-3">
               <div className="relative aspect-[3/4] w-full overflow-hidden rounded-[calc(var(--radius-lg)-6px)] bg-[#141813] ring-1 ring-inset ring-white/10">
                 <Image
@@ -121,17 +109,11 @@ export function AboutSection() {
                 <span className="text-[var(--accent-secondary)]">{profile.timezone}</span>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
 
         {/* High-Contrast Contact CTA Banner */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-50px' }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-12 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] p-6 md:mt-16 md:p-10"
-        >
+        <div className="mt-12 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] p-6 md:mt-16 md:p-10">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-xl space-y-2.5">
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-[var(--accent-secondary)]">
@@ -174,7 +156,7 @@ export function AboutSection() {
               </button>
             </div>
           </div>
-        </motion.div>
+        </div>
       </div>
     </section>
   );

@@ -1,6 +1,3 @@
-'use client';
-
-import { motion } from 'framer-motion';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { skillGroups } from '@/data/skills';
 
@@ -28,13 +25,9 @@ export function SkillsSection() {
         </div>
 
         <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
-          {skillGroups.map((group, idx) => (
-            <motion.div
+          {skillGroups.map((group) => (
+            <div
               key={group.index}
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: '-50px' }}
-              transition={{ duration: 0.38, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
               className="group relative grid grid-cols-1 gap-4 px-2 py-5 transition-colors duration-250 hover:bg-[var(--bg-surface-hover)]/75 md:grid-cols-12 md:items-center md:gap-6 md:px-6 md:py-7"
             >
               {/* Left accent rail on hover */}
@@ -67,7 +60,7 @@ export function SkillsSection() {
                   </span>
                 ))}
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
       </div>

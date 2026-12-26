@@ -133,7 +133,7 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
     }
   });
 
-  it('renders real engineering metrics directly in SSR homepage HTML (no 0/10 regression)', () => {
+  it('renders real engineering metrics and visible core Hero/project content in SSR HTML without opacity:0 traps', () => {
     const homeHtml = readBuiltHtml('index.html');
     for (const metric of ['8.3/10', '32+', '30+', '745/990']) {
       assert.ok(
@@ -141,5 +141,37 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
         `index.html SSR output missing expected metric "${metric}"`
       );
     }
+
+    for (const coreText of ['Software Engineer', 'View Selected Work', 'Download CV']) {
+      assert.ok(
+        homeHtml.includes(coreText),
+        `index.html SSR output missing core Hero text "${coreText}"`
+      );
+    }
+
+    assert.doesNotMatch(
+      homeHtml,
+      /<(h1|article|section)[^>]*style="[^"]*opacity:\s*0/i,
+      'index.html SSR must not hide core Hero/section/project elements at opacity:0 when JS is disabled'
+    );
+
+    const projectsHtml = readBuiltHtml('projects.html');
+    assert.doesNotMatch(
+      projectsHtml,
+      /<article[^>]*style="[^"]*opacity:\s*0/i,
+      'projects.html SSR must not hide project cards at opacity:0 when JS is disabled'
+    );
+
+    const graphragHtml = readBuiltHtml('projects/hybrid-graphrag-agent-platform.html');
+    assert.match(
+      graphragHtml,
+      /<svg[^>]*role="group"/i,
+      'Architecture diagram SVG should use role="group" instead of role="img" so nested button nodes remain accessible'
+    );
+    assert.match(
+      graphragHtml,
+      /<noscript>[\s\S]*Architecture Components/i,
+      'Architecture diagram must include a <noscript> component fallback'
+    );
   });
 });

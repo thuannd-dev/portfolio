@@ -33,16 +33,21 @@ export function ArticlesList({ articles }: { articles: ArticleFrontmatter[] }) {
     <div className="space-y-10">
       {/* Search + Tag Bar */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap gap-1.5">
+        <div
+          role="group"
+          aria-label="Filter articles by topic"
+          className="flex flex-wrap gap-1.5"
+        >
           {allTags.map((tag) => {
             const active = selectedTag === tag;
             return (
               <button
                 key={tag}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setSelectedTag(tag)}
                 className={cn(
-                  'rounded-full border px-3.5 py-1.5 font-mono text-xs transition-colors cursor-pointer',
+                  'cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-xs transition-colors',
                   active
                     ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-fg)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'

@@ -1,8 +1,10 @@
 'use client';
 
-import { useRef, useState, type ComponentPropsWithoutRef } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { AlertCircle, Check, Copy } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+type CopyStatus = 'idle' | 'copied' | 'error';
 
 export function CodeBlock({
   children,
@@ -10,18 +12,29 @@ export function CodeBlock({
   ...props
 }: ComponentPropsWithoutRef<'pre'>) {
   const preRef = useRef<HTMLPreElement>(null);
-  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [copyStatus, setCopyStatus] = useState<CopyStatus>('idle');
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   async function handleCopy() {
     const text = preRef.current?.innerText ?? '';
     if (!text) return;
+
+    if (timerRef.current) clearTimeout(timerRef.current);
+
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      setCopyStatus('copied');
     } catch {
-      // Clipboard denied
+      setCopyStatus('error');
     }
+
+    timerRef.current = setTimeout(() => setCopyStatus('idle'), 2000);
   }
 
   return (
@@ -30,21 +43,38 @@ export function CodeBlock({
         type="button"
         onClick={handleCopy}
         aria-label="Copy code snippet"
-        className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-secondary)] opacity-0 transition-all duration-200 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] focus:opacity-100 group-hover:opacity-100 cursor-pointer"
+        className={cn(
+          'absolute right-3 top-3 z-10 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-secondary)] transition-all duration-200 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] focus-visible:opacity-100',
+          copyStatus === 'idle'
+            ? 'opacity-100 md:opacity-0 md:group-hover:opacity-100'
+            : 'opacity-100'
+        )}
       >
-        {copied ? (
+        {copyStatus === 'copied' ? (
           <>
-            <Check className="h-3 w-3 text-[var(--accent-secondary)]" />
+            <Check className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
             Copied
+          </>
+        ) : copyStatus === 'error' ? (
+          <>
+            <AlertCircle className="h-3.5 w-3.5 text-red-500" />
+            Copy failed
           </>
         ) : (
           <>
-            <Copy className="h-3 w-3" />
+            <Copy className="h-3.5 w-3.5" />
             Copy
           </>
         )}
       </button>
-      <pre ref={preRef} className={cn(className)} {...props}>
+      <span role="status" aria-live="polite" className="sr-only">
+        {copyStatus === 'copied'
+          ? 'Code copied to clipboard'
+          : copyStatus === 'error'
+            ? 'Could not copy code to clipboard'
+            : ''}
+      </span>
+      <pre ref={preRef} className={cn('!pt-12 md:!pt-[1.15rem]', className)} {...props}>
         {children}
       </pre>
     </div>

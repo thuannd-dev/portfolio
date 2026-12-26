@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Github } from 'lucide-react';
 import { TiltFrame } from '@/components/ui/tilt-frame';
 import type { ProjectFrontmatter } from '@/lib/mdx';
@@ -19,6 +19,8 @@ function matchesFilter(project: ProjectFrontmatter, category: CategoryFilter): b
 
 export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }) {
   const [selected, setSelected] = useState<CategoryFilter>('All');
+  const [hasFiltered, setHasFiltered] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
 
   const filtered = projects.filter((project) => matchesFilter(project, selected));
 
@@ -38,7 +40,10 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
               key={category}
               type="button"
               aria-pressed={active}
-              onClick={() => setSelected(category)}
+              onClick={() => {
+                setHasFiltered(true);
+                setSelected(category);
+              }}
               className={cn(
                 'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-xs transition-colors',
                 active
@@ -65,9 +70,9 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
         {filtered.map((project, idx) => (
           <motion.article
             key={project.slug}
-            initial={{ opacity: 0, y: 12 }}
+            initial={hasFiltered && !prefersReducedMotion ? { opacity: 0, y: 10 } : false}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.32, delay: idx * 0.04 }}
+            transition={{ duration: 0.28, delay: idx * 0.03 }}
             className="flex flex-col rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/65 p-5 transition-colors hover:border-[var(--border-accent)] sm:p-6"
           >
             <Link href={`/projects/${project.slug}`} className="block rounded-[var(--radius-lg)]">

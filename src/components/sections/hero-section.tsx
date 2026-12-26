@@ -45,22 +45,12 @@ export function HeroSection() {
 
       <div className="relative z-10 mx-auto flex w-full max-w-[var(--container-max)] flex-1 flex-col justify-center px-6 pb-10 pt-12 md:px-12 md:pb-16 md:pt-20 lg:pt-24">
         {/* Eyebrow Name (Vietnamese diacritics matching CV + DecoderText) */}
-        <motion.p
-          initial={prefersReducedMotion ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.4, delay: 0.08 }}
-          className="mb-3.5 font-mono text-sm font-semibold uppercase tracking-[0.22em] text-[var(--text-secondary)] sm:mb-4 sm:text-[15px]"
-        >
+        <p className="mb-3.5 font-mono text-sm font-semibold uppercase tracking-[0.22em] text-[var(--text-secondary)] sm:mb-4 sm:text-[15px]">
           <DecoderText text={profile.vietnameseName.toLocaleUpperCase('vi-VN')} delay={120} />
-        </motion.p>
+        </p>
 
         {/* Monumental Display Heading with Rotating Discipline */}
-        <motion.h1
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full font-display text-[clamp(1.85rem,5.1vw,4.75rem)] font-bold leading-[1.08] tracking-tight text-[var(--text-primary)]"
-        >
+        <h1 className="w-full font-display text-[clamp(1.85rem,5.1vw,4.75rem)] font-bold leading-[1.08] tracking-tight text-[var(--text-primary)]">
           <span className="flex items-center gap-4">
             <span>{profile.rolePrefix}</span>
             <span
@@ -102,25 +92,15 @@ export function HeroSection() {
               </AnimatePresence>
             </span>
           </span>
-        </motion.h1>
+        </h1>
 
         {/* Concise SWE Value Proposition */}
-        <motion.p
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-5 max-w-2xl text-base leading-relaxed text-[var(--text-secondary)] sm:mt-7 sm:text-lg"
-        >
+        <p className="mt-5 max-w-2xl text-base leading-relaxed text-[var(--text-secondary)] sm:mt-7 sm:text-lg">
           {profile.tagline}
-        </motion.p>
+        </p>
 
         {/* Primary Action Row (Projects + CV + Contact) */}
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-7 flex flex-wrap items-center gap-3.5 sm:mt-9 sm:gap-4"
-        >
+        <div className="mt-7 flex flex-wrap items-center gap-3.5 sm:mt-9 sm:gap-4">
           <Link
             href="#projects"
             className="btn-tactile group inline-flex items-center gap-2.5 rounded-full bg-[var(--accent-primary)] px-6 py-3.5 font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent-primary-fg)]"
@@ -146,7 +126,7 @@ export function HeroSection() {
             Get in touch
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
-        </motion.div>
+        </div>
       </div>
 
       {/* Subtle Scroll Cue + Quick Profile Verification Links */}

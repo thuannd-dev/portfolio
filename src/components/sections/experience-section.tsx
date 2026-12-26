@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Award, BadgeCheck, Briefcase, GraduationCap } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { certifications, timelineEntries, type TimelineEntry } from '@/data/experience';
@@ -19,6 +19,8 @@ const FILTERS: { value: FilterType; label: string }[] = [
 
 export function ExperienceSection() {
   const [filter, setFilter] = useState<FilterType>('all');
+  const [hasFiltered, setHasFiltered] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
 
   const filtered =
     filter === 'all'
@@ -55,7 +57,10 @@ export function ExperienceSection() {
                 key={item.value}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setFilter(item.value)}
+                onClick={() => {
+                  setHasFiltered(true);
+                  setFilter(item.value);
+                }}
                 className={cn(
                   'cursor-pointer rounded-full px-3.5 py-1.5 font-mono text-xs transition-colors',
                   active
@@ -83,9 +88,9 @@ export function ExperienceSection() {
           return (
             <motion.div
               key={entry.id}
-              initial={{ opacity: 0, y: 12 }}
+              initial={hasFiltered && !prefersReducedMotion ? { opacity: 0, y: 10 } : false}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.32, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.28, delay: idx * 0.03, ease: [0.22, 1, 0.36, 1] }}
               className="relative pl-11 md:pl-16"
             >
               {/* Node Marker */}

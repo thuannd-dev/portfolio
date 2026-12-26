@@ -154,11 +154,12 @@ const FRAGMENT_SHADER = /* glsl */ `
 export function HeroSphereCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const materialRef = useRef<THREE.ShaderMaterial | null>(null);
+  const renderOnceRef = useRef<(() => void) | null>(null);
   const { resolvedTheme } = useTheme();
   const [webglReady, setWebglReady] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
 
-  // Update shader palette smoothly when Dark / Light theme toggles
+  // Update shader palette smoothly when Dark / Light theme toggles (including under reduced motion)
   useEffect(() => {
     const mat = materialRef.current;
     if (!mat) return;
@@ -177,13 +178,17 @@ export function HeroSphereCanvas() {
       mat.uniforms.uColorLime.value.set('#c8f135');
       mat.uniforms.uLightMode.value = 0.0;
     }
+
+    // Force an immediate single-frame redraw so reduced-motion static frames reflect theme changes
+    renderOnceRef.current?.();
   }, [resolvedTheme]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let prefersReducedMotion = motionQuery.matches;
     let renderer: THREE.WebGLRenderer;
 
     try {
@@ -276,8 +281,13 @@ export function HeroSphereCanvas() {
     let isVisible = true;
     const startTime = performance.now();
 
+    const renderStaticFrame = () => {
+      renderer.render(scene, camera);
+    };
+    renderOnceRef.current = renderStaticFrame;
+
     const renderFrame = (now: number) => {
-      if (!isVisible) {
+      if (!isVisible || prefersReducedMotion) {
         rafId = 0;
         return;
       }
@@ -296,6 +306,24 @@ export function HeroSphereCanvas() {
       rafId = requestAnimationFrame(renderFrame);
     };
 
+    const handleMotionPreferenceChange = (e: MediaQueryListEvent) => {
+      prefersReducedMotion = e.matches;
+      if (prefersReducedMotion) {
+        window.removeEventListener('pointermove', onPointerMove);
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        renderStaticFrame();
+      } else {
+        window.addEventListener('pointermove', onPointerMove, { passive: true });
+        if (isVisible && !rafId) {
+          rafId = requestAnimationFrame(renderFrame);
+        }
+      }
+    };
+    motionQuery.addEventListener('change', handleMotionPreferenceChange);
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         isVisible = entry.isIntersecting;
@@ -308,16 +336,17 @@ export function HeroSphereCanvas() {
     observer.observe(canvas);
 
     if (prefersReducedMotion) {
-      renderer.render(scene, camera);
+      renderStaticFrame();
       setWebglReady(true);
     } else {
-      renderer.render(scene, camera);
+      renderStaticFrame();
       setWebglReady(true);
       rafId = requestAnimationFrame(renderFrame);
     }
 
     return () => {
       observer.disconnect();
+      motionQuery.removeEventListener('change', handleMotionPreferenceChange);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('resize', updateSize);
@@ -327,6 +356,7 @@ export function HeroSphereCanvas() {
       material.dispose();
       renderer.dispose();
       materialRef.current = null;
+      renderOnceRef.current = null;
     };
   }, []);
 

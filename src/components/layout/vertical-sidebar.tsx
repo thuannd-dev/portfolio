@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -8,6 +8,8 @@ import { FileText, Github, Linkedin, Mail, Menu, X } from 'lucide-react';
 import { Monogram } from '@/components/ui/monogram';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { profile } from '@/data/profile';
+import { useActiveHeading } from '@/hooks/use-active-heading';
+import { useDialogFocusTrap } from '@/hooks/use-dialog-focus-trap';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -16,6 +18,8 @@ interface NavItem {
   sectionId?: string;
   matchPrefix?: string;
 }
+
+const HOME_SECTION_IDS = ['intro', 'projects', 'experience', 'skills', 'about'];
 
 const NAV_ITEMS: NavItem[] = [
   { label: 'Projects', href: '/#projects', sectionId: 'projects', matchPrefix: '/projects' },
@@ -29,58 +33,28 @@ const NAV_ITEMS: NavItem[] = [
 
 export function VerticalSidebar() {
   const pathname = usePathname();
-  const [activeSection, setActiveSection] = useState<string>('');
   const [mobileOpen, setMobileOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
 
-  // Scroll-spy for home page sections
-  useEffect(() => {
-    if (pathname !== '/') {
-      setActiveSection('');
-      return;
-    }
+  const activeSection = useActiveHeading(HOME_SECTION_IDS, {
+    offset: 140,
+    enabled: pathname === '/',
+  });
 
-    const sectionIds = ['intro', 'projects', 'experience', 'skills', 'about'];
-    const elements = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => Boolean(el));
-
-    if (elements.length === 0) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (visible[0]?.target.id) {
-          setActiveSection(visible[0].target.id);
-        }
-      },
-      { rootMargin: '-25% 0px -45% 0px', threshold: [0.1, 0.35, 0.6] }
-    );
-
-    elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [pathname]);
+  const closeDrawer = useCallback(() => {
+    setMobileOpen(false);
+  }, []);
 
   // Close mobile drawer on route change
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
-  // Keyboard Escape close, body scroll lock, and desktop resize cleanup for mobile drawer
+  // Close mobile drawer automatically when resizing to desktop breakpoint
   useEffect(() => {
     if (!mobileOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMobileOpen(false);
-        requestAnimationFrame(() => menuButtonRef.current?.focus());
-      }
-    };
 
     const handleResize = () => {
       if (window.innerWidth >= 1024) {
@@ -88,15 +62,19 @@ export function VerticalSidebar() {
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('resize', handleResize);
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('resize', handleResize);
-    };
+    return () => window.removeEventListener('resize', handleResize);
   }, [mobileOpen]);
+
+  // Focus trap, Escape close, background inert, and focus restoration
+  useDialogFocusTrap({
+    isOpen: mobileOpen,
+    containerRef: drawerRef,
+    onClose: closeDrawer,
+    initialFocusRef: drawerCloseRef,
+    returnFocusRef: menuButtonRef,
+    backgroundElementId: 'app-shell-main',
+  });
 
   function isNavActive(item: NavItem): boolean {
     if (pathname === '/') {
@@ -110,7 +88,7 @@ export function VerticalSidebar() {
 
   return (
     <>
-      {/* Desktop Fixed Vertical Rail (Sample #4 signature shell) */}
+      {/* Desktop Fixed Vertical Rail */}
       <aside
         aria-label="Primary navigation"
         className="fixed inset-y-0 left-0 z-40 hidden w-[var(--sidebar-width)] flex-col items-center justify-between gap-2 overflow-y-auto overflow-x-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-glass)] py-2.5 backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [@media(min-height:800px)]:gap-5 [@media(min-height:800px)]:py-6 lg:flex"
@@ -118,7 +96,7 @@ export function VerticalSidebar() {
         <Link
           href="/"
           aria-label={`${profile.name} — Home`}
-          className="shrink-0 focus-visible:outline-none"
+          className="shrink-0 rounded-md"
         >
           <Monogram
             label={profile.monogram}
@@ -136,8 +114,9 @@ export function VerticalSidebar() {
               <Link
                 key={item.label}
                 href={item.href}
+                aria-current={active ? (pathname === '/' ? 'location' : 'page') : undefined}
                 className={cn(
-                  'group relative flex items-center justify-center py-0.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.13em] transition-colors duration-200 [writing-mode:vertical-rl] rotate-180 [@media(min-height:800px)]:py-1 [@media(min-height:800px)]:text-[11px] [@media(min-height:800px)]:tracking-[0.18em]',
+                  'group relative flex items-center justify-center rounded-sm px-2 py-0.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.13em] transition-colors duration-200 [writing-mode:vertical-rl] rotate-180 [@media(min-height:800px)]:py-1 [@media(min-height:800px)]:text-[11px] [@media(min-height:800px)]:tracking-[0.18em]',
                   active
                     ? 'text-[var(--accent-primary)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -146,7 +125,7 @@ export function VerticalSidebar() {
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'absolute -right-[14px] top-1/2 h-3.5 w-[2px] -translate-y-1/2 transition-all duration-200 [@media(min-height:800px)]:h-5',
+                    'absolute -right-[10px] top-1/2 h-3.5 w-[2px] -translate-y-1/2 transition-all duration-200 [@media(min-height:800px)]:h-5',
                     active
                       ? 'bg-[var(--accent-primary)] opacity-100'
                       : 'bg-[var(--text-primary)] opacity-0 group-hover:opacity-40'
@@ -174,7 +153,7 @@ export function VerticalSidebar() {
                 rel={social.href.startsWith('http') ? 'noopener noreferrer' : undefined}
                 aria-label={social.label}
                 title={social.label}
-                className="text-[var(--text-muted)] transition-colors duration-200 hover:text-[var(--accent-primary)]"
+                className="rounded-sm p-0.5 text-[var(--text-muted)] transition-colors duration-200 hover:text-[var(--accent-primary)]"
               >
                 <Icon className="h-4 w-4 [@media(min-height:800px)]:h-[18px] [@media(min-height:800px)]:w-[18px]" />
               </a>
@@ -199,8 +178,12 @@ export function VerticalSidebar() {
       </div>
 
       {/* Mobile Top Header */}
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-5 py-3.5 backdrop-blur-md lg:hidden">
-        <Link href="/" aria-label={`${profile.name} — Home`} className="flex items-center gap-3">
+      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-5 py-3 backdrop-blur-md lg:hidden">
+        <Link
+          href="/"
+          aria-label={`${profile.name} — Home`}
+          className="flex items-center gap-3 rounded-md"
+        >
           <Monogram label={profile.monogram} className="h-9 w-9" />
           <span className="font-mono text-xs font-semibold tracking-[0.08em] text-[var(--text-primary)]">
             thuannd.cv
@@ -208,7 +191,7 @@ export function VerticalSidebar() {
         </Link>
 
         <div className="flex items-center gap-2.5">
-          <ThemeToggle className="h-9 w-9" />
+          <ThemeToggle className="h-10 w-10" />
           <button
             ref={menuButtonRef}
             type="button"
@@ -216,7 +199,7 @@ export function VerticalSidebar() {
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-drawer"
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -225,57 +208,80 @@ export function VerticalSidebar() {
 
       {/* Mobile Navigation Drawer */}
       <AnimatePresence>
-        {mobileOpen && (
+        {mobileOpen ? (
           <motion.div
+            ref={drawerRef}
             id="mobile-nav-drawer"
             role="dialog"
             aria-modal="true"
             aria-label="Mobile navigation"
+            tabIndex={-1}
             initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-x-0 top-[65px] bottom-0 z-30 overflow-y-auto overscroll-contain bg-[var(--bg-primary)]/95 backdrop-blur-xl lg:hidden"
+            className="fixed inset-x-0 top-[65px] bottom-0 z-50 overflow-y-auto overscroll-contain bg-[var(--bg-primary)]/98 backdrop-blur-xl lg:hidden"
           >
-            <div className="flex min-h-full flex-col justify-between gap-6 px-6 py-6 [@media(max-height:520px)]:gap-4 [@media(max-height:520px)]:py-4">
-              <nav
-                aria-label="Mobile site sections"
-                className="flex flex-col gap-3.5 [@media(max-height:520px)]:grid [@media(max-height:520px)]:grid-cols-2 [@media(max-height:520px)]:gap-x-8 [@media(max-height:520px)]:gap-y-2"
-              >
-                {NAV_ITEMS.map((item, idx) => {
-                  const active = isNavActive(item);
-                  return (
-                    <Link
-                      key={item.label}
-                      href={item.href}
-                      onClick={() => setMobileOpen(false)}
-                      className={cn(
-                        'flex items-baseline justify-between border-b border-[var(--border-subtle)] pb-3.5 font-display text-2xl font-semibold transition-colors [@media(max-height:520px)]:pb-2 [@media(max-height:520px)]:text-lg',
-                        active
-                          ? 'text-[var(--accent-primary)]'
-                          : 'text-[var(--text-primary)] hover:text-[var(--accent-primary)]'
-                      )}
-                    >
-                      <span>{item.label}</span>
-                      <span className="font-mono text-xs text-[var(--text-muted)]">
-                        0{idx + 1}
-                      </span>
-                    </Link>
-                  );
-                })}
-              </nav>
+            <div className="flex min-h-full flex-col justify-between gap-5 px-6 py-5 [@media(max-height:520px)]:gap-3 [@media(max-height:520px)]:py-3">
+              <div>
+                <div className="mb-3 flex items-center justify-between [@media(max-height:520px)]:mb-2">
+                  <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--text-muted)]">
+                    Navigation
+                  </span>
+                  <button
+                    ref={drawerCloseRef}
+                    type="button"
+                    onClick={closeDrawer}
+                    aria-label="Close navigation menu"
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer [@media(max-height:520px)]:h-8"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Close
+                  </button>
+                </div>
 
-              <div className="space-y-4 [@media(max-height:520px)]:flex [@media(max-height:520px)]:flex-wrap [@media(max-height:520px)]:items-center [@media(max-height:520px)]:justify-between [@media(max-height:520px)]:gap-4 [@media(max-height:520px)]:space-y-0">
+                <nav
+                  aria-label="Mobile site sections"
+                  className="flex flex-col gap-3 [@media(max-height:520px)]:grid [@media(max-height:520px)]:grid-cols-2 [@media(max-height:520px)]:gap-x-8 [@media(max-height:520px)]:gap-y-1.5"
+                >
+                  {NAV_ITEMS.map((item, idx) => {
+                    const active = isNavActive(item);
+                    return (
+                      <Link
+                        key={item.label}
+                        href={item.href}
+                        aria-current={
+                          active ? (pathname === '/' ? 'location' : 'page') : undefined
+                        }
+                        onClick={closeDrawer}
+                        className={cn(
+                          'flex items-baseline justify-between border-b border-[var(--border-subtle)] pb-3 font-display text-xl font-semibold transition-colors [@media(max-height:520px)]:pb-1.5 [@media(max-height:520px)]:text-base',
+                          active
+                            ? 'text-[var(--accent-primary)]'
+                            : 'text-[var(--text-primary)] hover:text-[var(--accent-primary)]'
+                        )}
+                      >
+                        <span>{item.label}</span>
+                        <span className="font-mono text-xs text-[var(--text-muted)]">
+                          0{idx + 1}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </nav>
+              </div>
+
+              <div className="space-y-4 [@media(max-height:520px)]:flex [@media(max-height:520px)]:flex-wrap [@media(max-height:520px)]:items-center [@media(max-height:520px)]:justify-between [@media(max-height:520px)]:gap-3 [@media(max-height:520px)]:space-y-0">
                 <a
                   href={profile.resumeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-primary)] px-5 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary-fg)] [@media(max-height:520px)]:w-auto [@media(max-height:520px)]:py-2.5"
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-primary)] px-5 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary-fg)] [@media(max-height:520px)]:w-auto [@media(max-height:520px)]:py-2"
                 >
                   <FileText className="h-4 w-4" />
                   Download Resume (PDF)
                 </a>
-                <div className="flex items-center justify-center gap-6 pt-2 [@media(max-height:520px)]:pt-0">
+                <div className="flex items-center justify-center gap-6 pt-1 [@media(max-height:520px)]:pt-0">
                   {profile.socials.map((social) => (
                     <a
                       key={social.label}
@@ -291,7 +297,7 @@ export function VerticalSidebar() {
               </div>
             </div>
           </motion.div>
-        )}
+        ) : null}
       </AnimatePresence>
     </>
   );
