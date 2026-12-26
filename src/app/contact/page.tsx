@@ -11,7 +11,18 @@ export const metadata: Metadata = buildPageMetadata({
   description: `Get in touch with ${profile.name} regarding AI & Full-Stack Software Engineer roles (.NET / Python) or technical collaborations.`,
 });
 
-export default function ContactPage() {
+interface ContactPageProps {
+  searchParams: Promise<{
+    status?: string | string[];
+    code?: string | string[];
+  }>;
+}
+
+export default async function ContactPage({ searchParams }: ContactPageProps) {
+  const params = await searchParams;
+  const initialStatus = typeof params.status === 'string' ? params.status : undefined;
+  const initialCode = typeof params.code === 'string' ? params.code : undefined;
+
   return (
     <div className="mx-auto max-w-[var(--container-max)] px-6 py-20 md:px-12 md:py-28">
       <div className="grid grid-cols-1 gap-14 lg:grid-cols-12">
@@ -24,7 +35,12 @@ export default function ContactPage() {
           </h1>
 
           <p className="text-base leading-relaxed text-[var(--text-secondary)]">
-            I’m available for full-time <strong className="text-[var(--text-primary)]">AI & Full-Stack Software Engineer (.NET / Python)</strong> opportunities. Feel free to send an interview invite, share a role, or ask about any architecture in my portfolio.
+            I’m available for full-time{' '}
+            <strong className="text-[var(--text-primary)]">
+              AI &amp; Full-Stack Software Engineer (.NET / Python)
+            </strong>{' '}
+            opportunities. Feel free to send an interview invite, share a role, or ask about any
+            architecture in my portfolio.
           </p>
 
           <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-5 font-mono text-xs">
@@ -39,7 +55,10 @@ export default function ContactPage() {
             </div>
             <div className="flex items-center gap-1.5 text-[var(--text-muted)]">
               <Phone className="h-3.5 w-3.5" />
-              <a href={`tel:${profile.phone.replace(/\s+/g, '')}`} className="hover:text-[var(--accent-primary)]">
+              <a
+                href={`tel:${profile.phone.replace(/\s+/g, '')}`}
+                className="hover:text-[var(--accent-primary)]"
+              >
                 {profile.phone}
               </a>
             </div>
@@ -77,7 +96,7 @@ export default function ContactPage() {
 
         {/* Right Form Column */}
         <div className="lg:col-span-7">
-          <ContactForm />
+          <ContactForm initialStatus={initialStatus} initialCode={initialCode} />
         </div>
       </div>
     </div>

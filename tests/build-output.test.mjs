@@ -73,13 +73,12 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
     assert.ok(totalLinks > 0, 'Expected at least one verified TOC link');
   });
 
-  it('emits self-referencing canonical, og:url, and og:image on every route and none on 404', () => {
+  it('emits self-referencing canonical, og:url, and og:image on every static route and none on 404', () => {
     const routeChecks = [
       ['index.html', SITE_URL],
       ['projects.html', `${SITE_URL}/projects`],
       ['articles.html', `${SITE_URL}/articles`],
       ['uses.html', `${SITE_URL}/uses`],
-      ['contact.html', `${SITE_URL}/contact`],
       ...projectSlugs.map((slug) => [`projects/${slug}.html`, `${SITE_URL}/projects/${slug}`]),
       ...articleSlugs.map((slug) => [`articles/${slug}.html`, `${SITE_URL}/articles/${slug}`]),
     ];

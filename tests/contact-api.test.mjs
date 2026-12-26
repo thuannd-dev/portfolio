@@ -6,6 +6,10 @@ import { after, before, describe, it } from 'node:test';
 
 const ROOT = process.cwd();
 const NEXT_BIN = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://thuannd.cv').replace(
+  /\/$/,
+  ''
+);
 
 function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -34,7 +38,7 @@ async function waitForServer(url, timeoutMs = 20000) {
   throw new Error(`Timed out waiting for Next.js test server at ${url}`);
 }
 
-describe('POST /api/contact production runtime guard & validation', () => {
+describe('Contact page & POST /api/contact runtime hardening, no-JS POST & validation', () => {
   let child;
   let baseUrl;
 
@@ -47,9 +51,11 @@ describe('POST /api/contact production runtime guard & validation', () => {
       env: {
         ...process.env,
         NODE_ENV: 'production',
+        NEXT_PUBLIC_SITE_URL: SITE_URL,
         // Explicitly clear mail keys to verify production fail-safe (503) behavior
         RESEND_API_KEY: '',
         WEB3FORMS_ACCESS_KEY: '',
+        CONTACT_RATE_LIMIT_MAX: '5',
       },
       stdio: 'ignore',
     });
@@ -63,54 +69,148 @@ describe('POST /api/contact production runtime guard & validation', () => {
     }
   });
 
-  async function postContact(payload) {
+  async function postJson(payload, extraHeaders = {}) {
     const res = await fetch(`${baseUrl}/api/contact`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...extraHeaders },
       body: typeof payload === 'string' ? payload : JSON.stringify(payload),
     });
     const json = await res.json();
-    return { status: res.status, json };
+    return { status: res.status, headers: res.headers, json };
   }
 
-  it('rejects submissions with missing or short name (400)', async () => {
-    const { status, json } = await postContact({
+  async function postForm(fields, extraHeaders = {}) {
+    const body = new URLSearchParams(fields).toString();
+    return fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        ...extraHeaders,
+      },
+      body,
+    });
+  }
+
+  it('renders /contact SSR with canonical, og:url, og:image, and POST form action (no GET leak)', async () => {
+    const res = await fetch(`${baseUrl}/contact`);
+    assert.equal(res.status, 200);
+    const html = await res.text();
+
+    assert.equal(
+      html.match(/<link rel="canonical" href="([^"]+)"/)?.[1],
+      `${SITE_URL}/contact`
+    );
+    assert.equal(
+      html.match(/<meta property="og:url" content="([^"]+)"/)?.[1],
+      `${SITE_URL}/contact`
+    );
+    const ogImage = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+    assert.ok(ogImage && ogImage.startsWith(`${SITE_URL}/`), 'Missing /contact og:image');
+    const formTag = html.match(/<form\b[^>]*>/i)?.[0] ?? '';
+    assert.ok(formTag.length > 0, 'Missing <form> element on /contact SSR HTML');
+    assert.match(
+      formTag,
+      /\bmethod="post"/i,
+      '/contact <form> must specify method="post" in SSR HTML'
+    );
+    assert.match(
+      formTag,
+      /\baction="\/api\/contact"/i,
+      '/contact <form> must specify action="/api/contact" in SSR HTML'
+    );
+    assert.doesNotMatch(
+      formTag,
+      /\bnovalidate\b/i,
+      '/contact <form> should keep native HTML5 validation enabled before JS hydration'
+    );
+  });
+
+  it('renders accessible SSR status/error banners on /contact?status=... when JS is disabled', async () => {
+    const sentHtml = await (await fetch(`${baseUrl}/contact?status=sent`)).text();
+    assert.match(sentHtml, /role="status"/);
+    assert.match(sentHtml, /Message sent!/);
+
+    const errHtml = await (
+      await fetch(`${baseUrl}/contact?status=error&code=MAIL_NOT_CONFIGURED`)
+    ).text();
+    assert.match(errHtml, /role="alert"/);
+    assert.match(errHtml, /mailto:thuannd\.dev@gmail\.com/);
+  });
+
+  it('rejects GET /api/contact with 405 Method Not Allowed', async () => {
+    const res = await fetch(`${baseUrl}/api/contact?name=Leak&email=leak@test.com`);
+    assert.equal(res.status, 405);
+  });
+
+  it('rejects submissions with missing or short name (400 + fieldErrors.name)', async () => {
+    const { status, json } = await postJson({
       name: 'A',
       email: 'recruiter@company.com',
       message: 'Hello, we would like to schedule an interview.',
     });
     assert.equal(status, 400);
     assert.equal(json.ok, false);
+    assert.equal(json.code, 'VALIDATION');
+    assert.ok(json.fieldErrors?.name, 'Expected fieldErrors.name');
   });
 
-  it('rejects submissions with an invalid email address (400)', async () => {
-    const { status, json } = await postContact({
+  it('rejects submissions with an invalid email address (400 + fieldErrors.email)', async () => {
+    const { status, json } = await postJson({
       name: 'Hiring Manager',
       email: 'not-an-email',
       message: 'Hello, we would like to schedule an interview.',
     });
     assert.equal(status, 400);
     assert.equal(json.ok, false);
+    assert.equal(json.code, 'VALIDATION');
+    assert.ok(json.fieldErrors?.email, 'Expected fieldErrors.email');
   });
 
-  it('rejects submissions with a message shorter than 10 characters (400)', async () => {
-    const { status, json } = await postContact({
+  it('rejects submissions with a message shorter than 10 characters (400 + fieldErrors.message)', async () => {
+    const { status, json } = await postJson({
       name: 'Hiring Manager',
       email: 'recruiter@company.com',
       message: 'Hi there',
     });
     assert.equal(status, 400);
     assert.equal(json.ok, false);
+    assert.equal(json.code, 'VALIDATION');
+    assert.ok(json.fieldErrors?.message, 'Expected fieldErrors.message');
   });
 
-  it('rejects malformed JSON request payloads (400)', async () => {
-    const { status, json } = await postContact('{invalid-json');
+  it('rejects malformed JSON request payloads (400 INVALID_JSON)', async () => {
+    const { status, json } = await postJson('{invalid-json');
     assert.equal(status, 400);
     assert.equal(json.ok, false);
+    assert.equal(json.code, 'INVALID_JSON');
+  });
+
+  it('rejects unsupported Content-Type (415 INVALID_CONTENT_TYPE)', async () => {
+    const res = await fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: 'hello world',
+    });
+    const json = await res.json();
+    assert.equal(res.status, 415);
+    assert.equal(json.ok, false);
+    assert.equal(json.code, 'INVALID_CONTENT_TYPE');
+  });
+
+  it('rejects oversized payloads above 16 KB (413 PAYLOAD_TOO_LARGE)', async () => {
+    const { status, json } = await postJson({
+      name: 'Oversized Sender',
+      email: 'recruiter@company.com',
+      message: 'x'.repeat(20_000),
+    });
+    assert.equal(status, 413);
+    assert.equal(json.ok, false);
+    assert.equal(json.code, 'PAYLOAD_TOO_LARGE');
   });
 
   it('silently accepts honeypot bot submissions without attempting email delivery (200)', async () => {
-    const { status, json } = await postContact({
+    const { status, json } = await postJson({
       name: 'Spam Bot',
       email: 'bot@spam.example',
       message: 'Buy discounted links right now for your website!',
@@ -121,13 +221,86 @@ describe('POST /api/contact production runtime guard & validation', () => {
   });
 
   it('returns 503 MAIL_NOT_CONFIGURED in production when no mail provider key is set', async () => {
-    const { status, json } = await postContact({
-      name: 'Tech Recruiter',
-      email: 'recruiter@company.com',
-      message: 'We reviewed your Hybrid GraphRAG case study and want to chat.',
-    });
+    const { status, json } = await postJson(
+      {
+        name: 'Tech Recruiter',
+        email: 'recruiter@company.com',
+        message: 'We reviewed your Hybrid GraphRAG case study and want to chat.',
+      },
+      { 'x-forwarded-for': '203.0.113.10' }
+    );
     assert.equal(status, 503);
     assert.equal(json.ok, false);
     assert.equal(json.code, 'MAIL_NOT_CONFIGURED');
+  });
+
+  it('handles no-JS form POST via 303 redirect with zero PII in Location URL', async () => {
+    const secretEmail = 'private-recruiter@example.org';
+    const secretMsg = 'Confidential interview invitation for Senior .NET team.';
+
+    const validRes = await postForm(
+      {
+        name: 'Secret Recruiter',
+        email: secretEmail,
+        message: secretMsg,
+        website: '',
+      },
+      { 'x-forwarded-for': '203.0.113.11' }
+    );
+    assert.equal(validRes.status, 303);
+    const validLoc = validRes.headers.get('location') ?? '';
+    assert.equal(validLoc, '/contact?status=error&code=MAIL_NOT_CONFIGURED');
+    assert.ok(!validLoc.includes(secretEmail), 'Redirect Location leaked email');
+    assert.ok(!validLoc.includes('Secret'), 'Redirect Location leaked name');
+    assert.ok(!validLoc.includes('Confidential'), 'Redirect Location leaked message');
+
+    const invalidRes = await postForm(
+      {
+        name: 'A',
+        email: 'bad',
+        message: 'short',
+        website: '',
+      },
+      { 'x-forwarded-for': '203.0.113.12' }
+    );
+    assert.equal(invalidRes.status, 303);
+    assert.equal(invalidRes.headers.get('location'), '/contact?status=error&code=VALIDATION');
+
+    const botRes = await postForm({
+      name: 'Bot Name',
+      email: 'bot@example.org',
+      message: 'This is a spam message with enough characters.',
+      website: 'https://spam.example',
+    });
+    assert.equal(botRes.status, 303);
+    assert.equal(botRes.headers.get('location'), '/contact?status=sent');
+  });
+
+  it('enforces per-IP sliding-window rate limit (429 RATE_LIMITED + Retry-After)', async () => {
+    const testIp = '198.51.100.77';
+    for (let i = 0; i < 5; i += 1) {
+      const { status } = await postJson(
+        {
+          name: 'Rate Limit Tester',
+          email: 'tester@company.com',
+          message: `Checking request number ${i + 1} for rate limiting.`,
+        },
+        { 'x-forwarded-for': testIp }
+      );
+      assert.equal(status, 503, `Expected first 5 valid requests to reach mail guard (got ${status})`);
+    }
+
+    const blocked = await postJson(
+      {
+        name: 'Rate Limit Tester',
+        email: 'tester@company.com',
+        message: 'Sixth request within 10 minutes should be rate limited.',
+      },
+      { 'x-forwarded-for': testIp }
+    );
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.json.ok, false);
+    assert.equal(blocked.json.code, 'RATE_LIMITED');
+    assert.ok(Number(blocked.headers.get('retry-after')) > 0, 'Expected positive Retry-After header');
   });
 });
