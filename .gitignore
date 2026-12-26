@@ -31,3 +31,6 @@ next-env.d.ts
 /playwright-report/
 /test-results/
 /blob-report/
+
+# Local AI agent skills (keep locally, do not bloat public repo)
+/.agents/skills/
