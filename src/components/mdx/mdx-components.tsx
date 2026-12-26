@@ -1,6 +1,7 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import Image from 'next/image';
 import { ArrowRight, Info, Lightbulb } from 'lucide-react';
+import { ArchitectureDiagram } from '@/components/mdx/architecture-diagram';
 import { CodeBlock } from '@/components/mdx/code-block';
 import { TiltFrame } from '@/components/ui/tilt-frame';
 import { cn } from '@/lib/utils';
@@ -139,6 +140,7 @@ export const mdxComponents = {
   Callout,
   MetricGrid,
   ArchitectureFlow,
+  ArchitectureDiagram,
   ShowcaseFigure,
   pre: CodeBlock,
   h2: (props: ComponentPropsWithoutRef<'h2'>) => (

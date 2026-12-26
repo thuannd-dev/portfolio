@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "skills": {
+    "agent-browser": {
+      "source": "vercel-labs/agent-browser",
+      "sourceType": "github",
+      "skillPath": "skills/agent-browser/SKILL.md",
+      "computedHash": "7ae5f7756a21426c600211e5e4cadaf649aeadaad30e066bf5d1cb1b8ae2ec7d"
+    },
+    "find-skills": {
+      "source": "vercel-labs/skills",
+      "sourceType": "github",
+      "skillPath": "skills/find-skills/SKILL.md",
+      "computedHash": "0118f2961fc2ec6f3843023e7523b40f19aa6532cd0d8c22e45d56ab5e5e7d54"
+    },
+    "vercel-composition-patterns": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "computedHash": "c7dc49204ddd9167911e082917004c7f037db2b18c28eebd0fd13bec1662867a"
+    },
+    "vercel-optimize": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/vercel-optimize/SKILL.md",
+      "computedHash": "df092e2dd781f374cdadb6b8776b1a6eafa60858b22a01410a2f00d7b9f1c640"
+    },
+    "vercel-react-best-practices": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "computedHash": "1adb1d6c8adffc5714bdc5a41c9bb9f3a8c5e2b561667f41f3f1325f01d7845b"
+    },
+    "vercel-react-native-skills": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/react-native-skills/SKILL.md",
+      "computedHash": "0333a5b145fe3c1eac17462a8d192036c51a2cb28fde717ec54e022c2617c5d5"
+    },
+    "vercel-react-view-transitions": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/react-view-transitions/SKILL.md",
+      "computedHash": "b4ade10499c5665d50410d1e0ac2c76ce7393d76537f4a82c8fb3b3228b3303a"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "5a32b3fbbcb879e4e03a8ea1667d1d7456729421ca13335e2a28bd93193fbf51"
+    }
+  }
+}

@@ -42,13 +42,9 @@ Structured cleanly into three layers (`TodoWeb` API, `ToDoWeb.Service`, `ToDoWeb
 
 ## Architecture Overview
 
-<ArchitectureFlow
-  steps={[
-    { title: "React 19 Client", detail: "Course workspace, timed exam runner & analytics reporting" },
-    { title: "ASP.NET Core 8 API", detail: "JWT + Google/Facebook OAuth rotation & FluentValidation" },
-    { title: "Service & Hangfire Layer", detail: "Auto-grading engine, Excel I/O, PDF reports & xUnit tests" },
-    { title: "DataAccess & Interceptors", detail: "CacheRepository<T> decorator + 3 EF Core interceptors + SQL Server" }
-  ]}
+<ArchitectureDiagram
+  variant="study-hub"
+  caption="Three-layered ASP.NET Core 8 + React 19 LMS architecture combining JWT/OAuth2 rotation, auto-grading & Hangfire jobs, CacheRepository<T> decorator, and three cross-cutting EF Core interceptors."
 />
 
 ## Real Implementation Highlights

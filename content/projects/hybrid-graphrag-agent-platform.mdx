@@ -47,13 +47,9 @@ Within a 12-engineer team at **FPT Software HCM**, I contributed across two well
 
 ## End-to-End Architecture
 
-<ArchitectureFlow
-  steps={[
-    { title: "Unified Intent & Prompts", detail: "PostgreSQL dynamic prompts + JP/EN/VI rewriting + strict JSON routing" },
-    { title: "Hybrid Retrieval + Rerank", detail: "Qdrant (BGE-M3 + BM25 + RRF) -> BGE-Reranker-V2-M3" },
-    { title: "Neo4j 1:1 Graph Expansion", detail: "Global ID sync for Screen–UI–DB impact analysis & Mermaid/FlowWidget" },
-    { title: "ReAct + MCP & React Flow", detail: "Two-stage skill activation, 5-step guardrails, SSE -> Embedded Canvas" }
-  ]}
+<ArchitectureDiagram
+  variant="hybrid-graphrag"
+  caption="End-to-end multi-service topology linking the embedded Next.js + React Flow workspace, ASP.NET Core 8 / PostgreSQL registry, FastAPI ReAct & MCP engine, 1:1 GID-synced Qdrant + Neo4j stores, and AWS Bedrock."
 />
 
 ## Core Architectural Contributions

@@ -43,13 +43,9 @@ As **Team Leader, Backend & DevOps Engineer**, I architected the 5-layer **DDD +
 
 ## Architecture Overview
 
-<ArchitectureFlow
-  steps={[
-    { title: "React 19 + Vite Client", detail: "TypeScript, Tailwind v4, MUI, MobX, React Query & Zod forms" },
-    { title: "ASP.NET Core 9 API", detail: "Identity auth, custom policies, Scalar OpenAPI & GHN/VNPay webhooks" },
-    { title: "MediatR CQRS Handlers", detail: "FluentValidation pipeline, Result<T> errors & selective IgnoreAutoIncludes" },
-    { title: "SQL Server Transactions", detail: "EF Core indexes, UPDLOCK, Serializable isolation & idempotent retry" }
-  ]}
+<ArchitectureDiagram
+  variant="glasses-ecommerce"
+  caption="Transactional checkout & 5-layer DDD architecture separating pre-transaction GHN calculation and UUIDv7 idempotent retries from Serializable + UPDLOCK stock locking in SQL Server."
 />
 
 ## Real Implementation Highlights

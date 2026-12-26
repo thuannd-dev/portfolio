@@ -43,13 +43,9 @@ The backend strictly enforces **5-layer Clean Architecture** (`Domain`, `Applica
 
 ## Architecture Overview
 
-<ArchitectureFlow
-  steps={[
-    { title: "React + MUI Client", detail: "TanStack React Query (server cache) + MobX (UI filters)" },
-    { title: "ASP.NET Core 9 & SignalR", detail: "REST endpoints + CommentHub WebSocket groups" },
-    { title: "MediatR CQRS Pipeline", detail: "ValidationBehavior + Result<T> error propagation" },
-    { title: "EF Core & Security", detail: "IsHostRequirement handler + relational persistence + Cloudinary" }
-  ]}
+<ArchitectureDiagram
+  variant="reactivities"
+  caption="5-layer Clean Architecture pairing TanStack Query + MobX + SignalR on the frontend with ASP.NET Core 9, CommentHub groups, MediatR ValidationBehavior, and IsHostRequirement resource authorization."
 />
 
 ## Real Implementation Highlights
