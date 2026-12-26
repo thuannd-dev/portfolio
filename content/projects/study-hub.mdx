@@ -1,7 +1,7 @@
 ---
 title: "Study-Hub"
-tagline: "Full-stack LMS with caching repository decorator, auto-grading exams & EF Core interceptors"
-summary: "Educational management platform built with three-layered ASP.NET Core 8 + React 19 architecture, IMemoryCache Generic Repository decorator, JWT + Google/Facebook OAuth refresh rotation, automated exam grading, dynamic PDF/Excel reports, Hangfire, and EF Core audit/soft-delete/slow-query interceptors."
+tagline: "Full-stack LMS with automated 10-point exam grading, caching repository decorator & EF Core interceptors"
+summary: "Educational management platform built with three-layered ASP.NET Core 8 + React 19 architecture, automated 10-point exam grading, IMemoryCache Generic Repository decorator for student records, Google/Facebook OAuth sign-in with JWT refresh token rotation, PDF/Excel reports, Hangfire jobs, and EF Core interceptors."
 category: "Full-Stack · Backend Systems"
 year: "2025"
 role: "Full-Stack Developer"
@@ -9,8 +9,8 @@ timeline: "03/2025 — 07/2025"
 featured: true
 order: 4
 coverImage: "/images/studyhub-architecture.svg"
-coverAlt: "Study-Hub 3-layer LMS system architecture showing OAuth2/JWT rotation, Auto-Grading engine, Hangfire, CacheRepository Decorator, and 3 EF Core interceptors"
-highlightMetric: "Caching Decorator · Auto-Grading · EF Interceptors"
+coverAlt: "Study-Hub 3-layer LMS system architecture showing automated exam grading, OAuth2/JWT rotation, Hangfire jobs, CacheRepository<Student> decorator, and 3 EF Core interceptors"
+highlightMetric: "Auto-Grading · Cache Decorator · EF Interceptors"
 techStack:
   - ".NET 8.0 / ASP.NET Core"
   - "EF Core 9.0"
@@ -27,16 +27,16 @@ githubUrl: "https://github.com/thuannd-dev/study-hub"
 
 ## Overview & Problem
 
-**Study-Hub** is a full-stack Learning Management System (LMS) designed to manage courses, student enrollments, question banks, **auto-graded online exams**, bulk **Excel import/export**, and **dynamic PDF performance reports**.
+**Study-Hub** is a full-stack Learning Management System (LMS) designed to manage courses, student enrollments, question banks, **automated 10-point online exam grading**, bulk **Excel import/export (EPPlus)**, and **dynamic PDF performance reports**.
 
-Structured cleanly into three layers (`TodoWeb` API, `ToDoWeb.Service`, `ToDoWeb.DataAccess`) alongside a **React 19** frontend and **xUnit** service tests (`CourseServiceTests`), the system focuses on clean extensibility through the **Decorator pattern** and **EF Core Interceptors**.
+Structured cleanly into three layers (`TodoWeb` API, `ToDoWeb.Service`, `ToDoWeb.DataAccess`) alongside a **React 19** frontend and **xUnit** service unit tests (`CourseServiceTests`), the system pairs practical LMS workflows with extensible backend patterns including the **Repository Decorator pattern** and **EF Core Interceptors**.
 
 <MetricGrid
   items={[
+    { label: "Exam Engine", value: "Auto-Grade", detail: "Validated 10-point scoring & grade sync" },
     { label: "Architecture", value: "3-Layer", detail: "API + Service + DataAccess + React 19" },
-    { label: "Read Caching", value: "Decorator", detail: "CacheRepository<T> over IGenericRepository<T>" },
-    { label: "Auth Security", value: "JWT + OAuth", detail: "Google/Facebook + refresh token rotation" },
-    { label: "Observability", value: "3 Interceptors", detail: "Audit log, soft delete & slow SQL detection" }
+    { label: "Read Caching", value: "Decorator", detail: "CacheRepository<Student> via IMemoryCache" },
+    { label: "Auth & Logs", value: "JWT + 3 Hooks", detail: "OAuth sign-in, token rotation & EF interceptors" }
   ]}
 />
 
@@ -44,14 +44,22 @@ Structured cleanly into three layers (`TodoWeb` API, `ToDoWeb.Service`, `ToDoWeb
 
 <ArchitectureDiagram
   variant="study-hub"
-  caption="Three-layered ASP.NET Core 8 + React 19 LMS architecture combining JWT/OAuth2 rotation, auto-grading & Hangfire jobs, CacheRepository<T> decorator, and three cross-cutting EF Core interceptors."
+  caption="Three-layered ASP.NET Core 8 + React 19 LMS architecture combining automated exam grading, Google/Facebook OAuth + app-issued JWT rotation, Hangfire background jobs, CacheRepository<Student> decorator, and EF Core interceptors."
 />
 
 ## Real Implementation Highlights
 
-### 1. Generic Repository Caching Decorator (`CacheRepository.cs`)
+### 1. Automated 10-Point Exam Grading & Reporting
 
-To speed up frequently read course and catalog entities without polluting service classes with caching logic, `CacheRepository<T>` wraps `IGenericRepository<T>` with `IMemoryCache` sliding expiration (`30s`) and automatic invalidation on every write:
+In `ExamSubbmissionService.cs`, the core business workflow automates online exam evaluation end to end:
+
+- **Submission Validation & Scoring:** Validates that the target exam exists and the student link is valid, guards against duplicate question IDs and deleted questions, verifies submitted choices against answer keys, computes the normalized **10-point `FinalScore`**, and writes student `Grade` records.
+- **Bulk Reporting & Background Jobs:** Supports **EPPlus Excel import/export** and **dynamic PDF reports**, alongside **Hangfire** background job enqueueing (`SchoolController.cs`) for deferred tasks.
+- **Unit Testing & Multi-Provider Auth:** Includes **xUnit** unit tests covering course business rules (`CourseServiceTests`), plus **Google & Facebook OAuth sign-in** paired with **application-issued JWT Bearer tokens and refresh token rotation** (`UserController.cs`).
+
+### 2. Student Repository Caching Decorator (`CacheRepository.cs`)
+
+To keep caching decoupled from business services, `CacheRepository<T>` decorates `IGenericRepository<T>` with `IMemoryCache` (`30s` sliding expiration on reads and key invalidation on writes) and is registered in DI (`AddDependencyInjection.cs`) specifically for **`IGenericRepository<Student>`**:
 
 ```csharp
 public class CacheRepository<T>(
@@ -79,9 +87,9 @@ public class CacheRepository<T>(
 }
 ```
 
-### 2. Transparent Soft Delete, Audit & Slow-Query Interceptors
+### 3. Soft Delete, Audit & Slow-Query EF Core Interceptors
 
-Cross-cutting persistence concerns are centralized in three dedicated EF Core interceptors (`ModifyLoggingInterceptor`, `AuditLoggingInterceptor`, `SqlQueryLoggingInterceptor`):
+Three dedicated EF Core interceptors centralize persistence metadata and diagnostics on synchronous `SaveChanges` / command execution paths:
 
 ```csharp
 // ModifyLoggingInterceptor: stamps lifecycle metadata & converts hard deletes to soft deletes
@@ -102,18 +110,15 @@ foreach (var entry in context.ChangeTracker.Entries())
 }
 ```
 
-Meanwhile, `AuditLoggingInterceptor` serializes before/after JSON snapshots into `AuditLog` across `SavingChanges`/`SavedChanges`, and `SqlQueryLoggingInterceptor` (`DbCommandInterceptor`) measures query execution duration to flag slow SQL queries alongside **Serilog** structured logging.
-
-### 3. Automated Exam Grading, OAuth Rotation & Hangfire
-
-- **Auto-Grading Pipeline:** Validates exam/enrollment status, guards against duplicate or deleted question IDs, grades each submitted answer, computes the normalized 10-point `FinalScore`, and syncs student `Grade` records automatically.
-- **Multi-Provider Auth & Reporting:** Integrates **Google & Facebook OAuth** + **JWT refresh token rotation**, **Excel import/export**, **dynamic PDF reports**, and **Hangfire** background job scheduling verified with **xUnit** unit tests.
+- `AuditLoggingInterceptor` serializes before/after JSON snapshots into `AuditLog` during `SavingChanges`/`SavedChanges`.
+- `SqlQueryLoggingInterceptor` (`DbCommandInterceptor`) measures reader execution duration and emits slow-SQL warnings alongside **Serilog** structured logging.
 
 ## Technical Trade-offs & Lessons Learned
 
-- **`CacheRepository<T>` Decorator (`IMemoryCache`) vs. Distributed Cache (Redis):** Wrapping `IGenericRepository<T>` transparently accelerates repeated course and catalog reads (`30s` sliding TTL + write invalidation) without leaking caching code into business services. The trade-off is process-local cache state—scaling horizontally across multiple API instances would require swapping the backing store to Redis (or `.NET HybridCache`) behind the same repository interface.
-- **EF Core Interceptors (`Modify`, `Audit`, `Slow SQL`) vs. Service-Level Hooks:** Centralizing soft deletes, before/after JSON audit snapshots, and slow-query detection inside EF Core interceptors ensures no service method can bypass audit logging or trigger an unlogged hard delete. The trade-off is implicit write-side behavior (`Remove()` silently becoming an `UPDATE` plus extra `AuditLog` writes) that demands strict global query filters so soft-deleted rows never leak into exam grading.
+- **`CacheRepository<Student>` (`IMemoryCache`) vs. Distributed Cache & Key Safety:** Wrapping `IGenericRepository<Student>` keeps caching code out of services, but process-local `IMemoryCache` does not share state across horizontally scaled API instances. Reviewing the implementation also surfaced important edge cases to harden next: `GetAllAsync(entityId)` and `GetByIdAsync(entityId)` currently share the `{Type}_{id}` key format (risking type collisions when both are called for the same ID), and write-through `AddAsync`/`UpdateAsync` calls populate cache before DB commit without matching the `30s` sliding TTL.
+- **EF Core Interceptors (Sync Hooks) vs. Full Async Coverage & Global Filters:** Centralizing soft deletes, JSON audit snapshots, and slow-SQL logging in EF Core interceptors reduced duplication across services, but the current overrides hook synchronous `SavingChanges`/`ReaderExecuting` rather than `SavingChangesAsync`/`ReaderExecutingAsync` (which async repositories call) and rely on explicit status filtering rather than global EF Core `HasQueryFilter` rules.
+- **Multi-Step Exam Grading Atomicity:** Validating exam questions and persisting submission + `Grade` records currently spans multiple repository operations; wrapping the full submission flow inside an explicit transaction with zero-question guards and strict exam-to-question ownership checks is the clearest next reliability upgrade.
 
 <Callout type="tip" title="Lessons Learned">
-  Designing cross-cutting concerns through interfaces (Decorator + EF Core Interceptors) made the 3-layer codebase far easier to extend than scattering caching and logging across controllers. Next, I would add transactional consistency around exam submission grading + grade-table sync and expand xUnit coverage into Testcontainers-backed integration tests.
+  Building Study-Hub taught me that cross-cutting abstractions (Decorators and EF Core Interceptors) require careful attention to async execution paths, cache-key isolation, and write-after-commit invalidation. Next, I would add async interceptor overrides + global `HasQueryFilter`, split collection vs. single-entity cache keys with unit tests reproducing key collisions, and wrap exam grading + grade syncing in a single database transaction.
 </Callout>

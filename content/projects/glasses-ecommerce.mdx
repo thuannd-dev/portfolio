@@ -1,7 +1,7 @@
 ---
 title: "Glasses E-commerce Platform"
 tagline: "DDD & Clean Architecture eyewear platform with pessimistic concurrency, GHN/VNPay & Azure OIDC CI/CD"
-summary: "Specialized eyewear e-commerce platform supporting standard, prescription lens, and pre-order workflows—engineered with DDD, CQRS (MediatR), SQL Server UPDLOCK row-level locking, Serializable promotion isolation, UUIDv7 idempotent retries, and zero-downtime GitHub Actions OIDC deployments."
+summary: "Specialized eyewear e-commerce platform supporting standard, prescription lens, and pre-order workflows—engineered with DDD, Clean Architecture, CQRS (MediatR), SQL Server UPDLOCK update locks, Serializable checkout transactions, UUIDv7 EF Core retry recovery, and automated GitHub Actions Azure OIDC deployments."
 category: "Full-Stack · Backend Architecture"
 year: "2026"
 role: "Team Leader, Backend & DevOps"
@@ -30,14 +30,14 @@ liveUrl: "https://glasses-ecommerce.azurewebsites.net/"
 
 Eyewear e-commerce carries rich domain invariants beyond standard retail catalogs: orders span **ready-stock frames**, **custom prescription lenses with coatings** (`FrameLensCompatibility`, `PrescriptionDetail`, `LensCoatingOption`), and **mixed regular + pre-order carts**, combined with quota-limited vouchers, **VNPay** payments, and **GHN (Giao Hàng Nhanh)** logistics webhooks.
 
-As **Team Leader, Backend & DevOps Engineer**, I architected the 5-layer **DDD + Clean Architecture** backend (`Domain`, `Application`, `Infrastructure`, `Persistence`, `API`) to protect inventory and promotional quotas under concurrent traffic while automating unified React + .NET deployments to **Azure App Service**.
+As **Team Leader, Backend & DevOps Engineer**, I architected the 5-project **DDD & Clean Architecture** backend (`Domain`, `Application`, `Infrastructure`, `Persistence`, `API`) to protect inventory and promotional quotas under concurrent traffic while automating unified React + .NET deployments to **Azure App Service**.
 
 <MetricGrid
   items={[
     { label: "Domain Model", value: "26+ Entities", detail: "Frames, lenses, prescriptions, stock, refunds" },
-    { label: "Inventory Lock", value: "UPDLOCK", detail: "Parameterized row-level SQL locking" },
-    { label: "Retry Safety", value: "UUIDv7", detail: "Idempotent execution strategy recovery" },
-    { label: "CI/CD Security", value: "Azure OIDC", detail: "Short-lived JWT auth, zero publish secrets" }
+    { label: "Inventory Lock", value: "UPDLOCK", detail: "Parameterized SQL update locks in checkout" },
+    { label: "Retry Safety", value: "UUIDv7", detail: "Time-ordered order ID across EF Core retries" },
+    { label: "CI/CD Security", value: "Azure OIDC", detail: "Short-lived JWT login, no static publish profile" }
   ]}
 />
 
@@ -45,14 +45,14 @@ As **Team Leader, Backend & DevOps Engineer**, I architected the 5-layer **DDD +
 
 <ArchitectureDiagram
   variant="glasses-ecommerce"
-  caption="Transactional checkout & 5-layer DDD architecture separating pre-transaction GHN calculation and UUIDv7 idempotent retries from Serializable + UPDLOCK stock locking in SQL Server."
+  caption="Transactional checkout & 5-project DDD architecture separating pre-transaction GHN shipping calculation and UUIDv7 EF Core retry recovery from Serializable + UPDLOCK stock protection in SQL Server."
 />
 
 ## Real Implementation Highlights
 
-### 1. Parameterized Row-Level Pessimistic Locking (`StockQueryExtensions.cs`)
+### 1. Parameterized Pessimistic Update Locking (`StockQueryExtensions.cs`)
 
-During checkout, both frame variants *and* prescription lens variants must be locked inside the active transaction so concurrent buyers cannot oversell the final unit. Using a dedicated EF Core extension keeps parameterized `WITH (UPDLOCK)` queries reusable and SQL-injection safe across checkout and staff order handlers:
+During checkout, both frame variants *and* prescription lens variants must be locked inside the active transaction so concurrent buyers cannot race on the final unit. Using a dedicated EF Core extension keeps parameterized `WITH (UPDLOCK)` queries reusable and SQL-injection safe across checkout and staff order handlers:
 
 ```csharp
 internal static Task<List<Stock>> GetStocksWithLockAsync(
@@ -78,12 +78,12 @@ internal static Task<List<Stock>> GetStocksWithLockAsync(
 }
 ```
 
-### 2. Idempotent Retry + Serializable Checkout (`Checkout.cs`)
+### 2. EF Core Retry Recovery + Serializable Checkout (`Checkout.cs`)
 
-To keep SQL locks short and resilient against transient cloud network drops, external **GHN shipping fee calculation** executes *before* opening the database transaction, while an upfront **UUIDv7** `orderId` makes EF Core's execution-strategy retries safely idempotent:
+To keep SQL locks short and resilient against transient cloud network drops, external **GHN shipping fee calculation** executes *before* opening the database transaction. Inside the handler, generating a time-ordered **UUIDv7** `orderId` upfront makes **EF Core's execution-strategy retries (`EnableRetryOnFailure()`)** safely recoverable after an uncertain commit:
 
 ```csharp
-// Generate UUIDv7 upfront so post-commit transient retries never duplicate the order
+// Generate a time-ordered UUIDv7 upfront so post-commit EF Core retries never duplicate the order
 Guid orderId = Guid.CreateVersion7(TimeProvider.System.GetUtcNow());
 
 // Pre-calculate GHN shipping fee OUTSIDE the transaction to avoid holding DB locks
@@ -95,15 +95,15 @@ Result<Guid> transactionResult = await context.Database
 {
     context.ChangeTracker.Clear();
 
-    // Idempotent recovery: if prior attempt committed before connection drop, return cleanly
+    // Retry recovery: if prior attempt committed before connection drop, return the existing order ID
     if (await context.Orders.AnyAsync(o => o.Id == orderId, ct))
         return Result<Guid>.Success(orderId);
 
-    // Serializable prevents phantom reads on promotion usage CountAsync + insert
+    // Serializable wraps the checkout transaction to prevent phantom reads on promo usage CountAsync + insert
     await using IDbContextTransaction transaction =
         await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
 
-    // Lock both frame stocks and prescription lens stocks via UPDLOCK
+    // Acquire SQL update locks on both frame stocks and prescription lens stocks via UPDLOCK
     _ = await context.GetStocksWithLockAsync(variantIds, ct);
     if (lensVariantIds.Count > 0)
         _ = await context.GetStocksWithLockAsync(lensVariantIds, ct);
@@ -111,16 +111,20 @@ Result<Guid> transactionResult = await context.Database
 });
 ```
 
-### 3. Unified CI/CD & Passwordless Azure OIDC Deployment
+### 3. Automated CI/CD & Passwordless Azure OIDC Deployment
 
-In `.github/workflows/main_glasses-ecommerce.yml`, every pull request validates both the **React 19 + Vite** bundle and **`.NET 9` Release** build, while merges to `main` publish a unified artifact and deploy to **Azure App Service** via `azure/login@v2` **OIDC (`id-token: write`)**—eliminating static publish credentials completely.
+In `.github/workflows/main_glasses-ecommerce.yml`, every pull request validates both the **React 19 + Vite** bundle and **`.NET 9` Release** build, while merges to `main` publish a unified artifact and run **automated Azure App Service deployments** via `azure/login@v2` **OIDC (`id-token: write`)**—eliminating static Azure publish-profile credentials from the login step.
 
 ## Technical Trade-offs & Lessons Learned
 
-- **Pessimistic Locking (`UPDLOCK` + `Serializable`) vs. Optimistic Concurrency (`RowVersion`):** Under concurrent checkouts competing for limited frames, prescription lenses, and capped voucher quotas, optimistic concurrency triggers frequent conflict retries and rollbacks. Parameterized `WITH (UPDLOCK)` row locks inside `IsolationLevel.Serializable` guarantee zero overselling and phantom-free promotion counting—trading off some peak write throughput on hot SKUs and requiring tight lock scopes (which is why **GHN shipping calculation** runs strictly *outside* the SQL transaction).
-- **Upfront `UUIDv7` Idempotent Retry vs. Database-Generated Identity Keys:** With EF Core's `EnableRetryOnFailure()`, a transient network drop right after `COMMIT` can replay the transaction delegate. Generating a monotonic `UUIDv7` `orderId` upfront lets retries check `Orders.AnyAsync(o => o.Id == orderId)` cleanly without duplicate orders while keeping clustered index locality—at the trade-off of explicit `ChangeTracker.Clear()` discipline on every retry.
-- **Selective `IgnoreAutoIncludes()` vs. Uniform Eager Loading:** Because eyewear aggregates span deep graphs (`Frames → Variants → Stocks`, `Prescriptions → LensCoatingOptions`), selectively opting out of auto-includes on heavy catalog and reporting projections avoided unnecessary join chains—trading a bit more explicit query mapping for consistently crisp read endpoints.
+- **Pessimistic Locking (`UPDLOCK` + `Serializable`) vs. Optimistic Concurrency (`RowVersion`):** Under concurrent checkouts competing for limited frames, prescription lenses, and capped voucher quotas, optimistic concurrency triggers conflict retries and rollbacks. Using parameterized `WITH (UPDLOCK)` update locks inside an `IsolationLevel.Serializable` checkout transaction protects stock counts and prevents phantom reads on promotion usage—trading off peak write throughput on hot SKUs and requiring tight lock scopes (which is why **GHN shipping calculation** runs strictly *outside* the SQL transaction).
+- **Upfront `UUIDv7` EF Core Retry Recovery vs. HTTP-Level `Idempotency-Key`:** Generating a time-ordered `UUIDv7` `orderId` inside `Checkout.Handler` handles transient post-commit retries inside a single EF Core execution strategy cleanly (`Orders.AnyAsync(o => o.Id == orderId)` + `ChangeTracker.Clear()`). However, because each new HTTP request generates a fresh `orderId`, deduplicating *two independent client `POST` requests* would additionally require a client-supplied `Idempotency-Key` header backed by a unique DB constraint.
+- **Pragmatic Clean Architecture & Post-Commit Side Effects:** Having MediatR handlers query `AppDbContext` directly avoided redundant generic repository boilerplate across 26+ entities, while keeping external gateways (`IGHNService`, `IEmailService`, payment/OCR adapters) behind clean interfaces. After `CommitAsync()`, `Checkout.cs` currently re-queries the order DTO and triggers confirmation emails directly—at larger scale, introducing a **Transactional Outbox** pattern would guarantee post-commit side effects survive process crashes.
 
 <Callout type="tip" title="Lessons Learned & What I Would Evolve Next">
-  Isolating external HTTP I/O (shipping fee quotes, OCR, payment callbacks) outside database locks was the highest-leverage reliability decision. At larger scale, I would introduce a transactional Outbox Pattern for post-checkout side effects (emails and GHN parcel creation) and add automated concurrent load tests targeting the UPDLOCK checkout path.
+  Isolating external HTTP I/O (shipping fee quotes, OCR, payment callbacks) outside SQL transactions was the highest-leverage reliability decision. Next, I would add a client-supplied HTTP `Idempotency-Key` table, move post-checkout emails into a Transactional Outbox, and run automated concurrency integration tests against real SQL Server for last-unit stock and voucher races.
 </Callout>
+
+## Related Engineering Note
+
+- [Preventing Overselling in .NET: UPDLOCK, Serializable Isolation & EF Core Retries](/articles/concurrency-and-idempotency-in-dotnet-ecommerce)

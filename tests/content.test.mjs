@@ -54,6 +54,8 @@ describe('MDX content & public asset integrity', () => {
     assert.ok(projects.length > 0, 'Expected at least one project MDX file');
 
     const diagramSource = fs.readFileSync(DIAGRAM_CONFIG_FILE, 'utf8');
+    const projectSlugs = new Set(projects.map((p) => p.slug));
+    const articleSlugs = new Set(readMdxFiles(ARTICLES_DIR).map((a) => a.slug));
     const orders = new Set();
 
     for (const { file, data, content } of projects) {
@@ -94,14 +96,26 @@ describe('MDX content & public asset integrity', () => {
           `${file}: ArchitectureDiagram variant "${variant}" not found in diagram-configs.ts`
         );
       }
+
+      // Verify internal markdown cross-links point to real projects or articles
+      for (const match of content.matchAll(/\]\(\/(projects|articles)\/([a-z0-9-]+)\)/g)) {
+        const [, kind, slug] = match;
+        const validSet = kind === 'projects' ? projectSlugs : articleSlugs;
+        assert.ok(
+          validSet.has(slug),
+          `${file}: broken internal cross-link "/${kind}/${slug}"`
+        );
+      }
     }
   });
 
-  it('validates all engineering articles frontmatter and ISO publish dates', () => {
+  it('validates all engineering articles frontmatter, ISO publish dates, and cross-links', () => {
     const articles = readMdxFiles(ARTICLES_DIR);
     assert.ok(articles.length > 0, 'Expected at least one article MDX file');
+    const projectSlugs = new Set(readMdxFiles(PROJECTS_DIR).map((p) => p.slug));
+    const articleSlugs = new Set(articles.map((a) => a.slug));
 
-    for (const { file, data } of articles) {
+    for (const { file, data, content } of articles) {
       assert.ok(
         typeof data.title === 'string' && data.title.trim().length > 0,
         `${file}: missing title`
@@ -119,6 +133,15 @@ describe('MDX content & public asset integrity', () => {
         Array.isArray(data.tags) && data.tags.length > 0,
         `${file}: tags must be a non-empty array`
       );
+
+      for (const match of content.matchAll(/\]\(\/(projects|articles)\/([a-z0-9-]+)\)/g)) {
+        const [, kind, slug] = match;
+        const validSet = kind === 'projects' ? projectSlugs : articleSlugs;
+        assert.ok(
+          validSet.has(slug),
+          `${file}: broken internal cross-link "/${kind}/${slug}"`
+        );
+      }
     }
   });
 

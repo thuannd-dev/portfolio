@@ -101,7 +101,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'End-to-End Owned Agent Runtime',
               summary:
-                'Activates always_on and intent_match skills with 0 LLM calls, conditionally filters auto skills, and runs a bounded 5-iteration loop with seen_calls deduplication and 30s per-tool timeouts.',
+                'Rule-based always_on & intent_match skills (0 LLM calls), optional LLM routing for auto skills, and a 5-step loop with duplicate-call detection (tool name + sorted JSON args) and 30s timeouts.',
               tech: ['FastAPI', 'LangChain', '32+ Tools', 'SSE Events'],
             },
           },
@@ -118,8 +118,8 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Dynamic Tool Discovery & Model Bridge',
               summary:
-                'Discovers external MCP JSON-RPC tool schemas with TTL caching, invokes custom HTTP tools, and normalizes model requests across LLM providers.',
-              tech: ['MCP JSON-RPC', 'TTL Cache', 'HTTP Tools', 'LLM Bridge'],
+                'Discovers external MCP JSON-RPC schemas with 300s TTL caching, dispatches custom HTTP & MCP tool calls, and normalizes model requests across LLM providers.',
+              tech: ['MCP JSON-RPC', '300s TTL Cache', 'HTTP Tools', 'LLM Bridge'],
             },
           },
           {
@@ -150,8 +150,8 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Knowledge Graph & Impact Analysis',
               summary:
-                'Synced 1:1 with Qdrant via Global IDs for multi-hop Screen–UI–DB impact analysis, read-only Text2Cypher traversal, and Mermaid / FlowWidget diagram synthesis.',
-              tech: ['Neo4j 5', 'Cypher', '1:1 Global ID', 'Mermaid JSON'],
+                'Linked with Qdrant via shared Global IDs for multi-hop Screen–UI–DB impact analysis, read-only Text2Cypher traversal, and Mermaid / FlowWidget diagram synthesis.',
+              tech: ['Neo4j 5', 'Cypher', 'Shared Global ID', 'Mermaid JSON'],
             },
           },
           {
@@ -250,8 +250,8 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             from: 'qdrant',
             to: 'neo4j',
             d: 'M 742 102 L 742 136',
-            label: '1:1 GID',
-            labelX: 778,
+            label: 'Shared GID',
+            labelX: 780,
             labelY: 120,
             color: 'secondary',
             bidirectional: true,
@@ -274,7 +274,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
         id: 'control-plane',
         label: 'Control Plane & Ingestion',
         description:
-          'Configuration registry, OpenXML QA parsing, Bearer webhooks, and crash-recoverable background ingestion keeping Qdrant and Neo4j synchronized.',
+          'Configuration registry, OpenXML QA parsing, Bearer webhooks, and crash-recoverable background ingestion linking Qdrant and Neo4j via shared Global IDs.',
         viewBox: '0 0 840 344',
         nodes: [
           {
@@ -323,7 +323,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Control Plane & Spec Validation',
               summary:
-                'Owns the 8-table Agent/Skill/Tool/MCP registry, parses multi-sheet Excel specs via OpenXML SDK, and runs checklist-driven IT/UT validation.',
+                'Owns the 8 agent registry tables, parses multi-sheet Excel specs via OpenXML SDK, and runs checklist-driven IT/UT validation.',
               tech: ['ASP.NET Core 8', 'EF Core 8', 'OData', 'OpenXML SDK'],
             },
           },
@@ -335,12 +335,12 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             w: 158,
             h: 84,
             title: 'PostgreSQL',
-            subtitle: '8 Tables · 30+ Prompts',
+            subtitle: '8 Agent Tables · Prompts',
             detail: {
               role: 'Relational Source of Truth',
               summary:
-                'Stores AgentDefinitions, SkillDefinitions, ToolDefinitions, McpServerDefinitions, bindings, 30+ dynamic prompts, conversation memory, and LLM/RAG audit logs.',
-              tech: ['PostgreSQL', '8 Registry Tables', 'Audit Logging'],
+                'Stores 8 agent registry tables (AgentDefinitions, SkillDefinitions, ToolDefinitions, McpServerDefinitions, bindings, webhooks) alongside 30+ dynamic prompts, conversation memory, and LLM/RAG audit logs.',
+              tech: ['PostgreSQL', '8 Agent Registry Tables', 'Audit Logging'],
             },
           },
           {
@@ -389,8 +389,8 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Knowledge Graph Target',
               summary:
-                'Constructs Screen–UI–Batch–DB entity relationships synchronized 1:1 with Qdrant chunks via Global IDs.',
-              tech: ['Neo4j 5', 'Global ID Sync', 'Cypher'],
+                'Constructs Screen–UI–Batch–DB entity relationships linked to Qdrant chunks via shared Global IDs.',
+              tech: ['Neo4j 5', 'Shared Global ID', 'Cypher'],
             },
           },
         ],
@@ -457,7 +457,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             from: 'qdrant-sync',
             to: 'neo4j-sync',
             d: 'M 753 126 L 753 188',
-            label: '1:1 GID',
+            label: 'Shared GID',
             labelX: 787,
             labelY: 157,
             color: 'secondary',
@@ -473,13 +473,13 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
     filename: 'architecture / glasses-checkout-ddd.svg',
     badge: 'DDD · UPDLOCK + Serializable',
     ariaLabel:
-      'Glasses E-commerce checkout and concurrency architecture diagram showing React 19 UI, pre-transaction GHN calculation, UUIDv7 idempotent retry strategy, Serializable SQL transaction with UPDLOCK row locking, SQL Server, VNPay, Azure AI Vision, and GitHub Actions OIDC.',
+      'Glasses E-commerce checkout and concurrency architecture diagram showing React 19 UI, pre-transaction GHN calculation, UUIDv7 EF Core retry recovery, Serializable SQL transaction with UPDLOCK update locking, SQL Server, VNPay, Azure AI Vision, and GitHub Actions OIDC.',
     views: [
       {
         id: 'checkout',
         label: 'Checkout & Concurrency',
         description:
-          '5-layer DDD checkout path isolating external GHN calls outside the database lock while guarding frames, prescription lenses, and voucher quotas inside a Serializable + UPDLOCK transaction.',
+          '5-project DDD & Clean Architecture checkout path isolating external GHN calls outside the database lock while guarding frames, prescription lenses, and voucher quotas inside a Serializable + UPDLOCK transaction.',
         viewBox: '0 0 840 356',
         boundaries: [
           {
@@ -521,7 +521,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'MediatR Validation & Lock Minimization',
               summary:
-                'Runs FluentValidation pipeline, generates a monotonic UUIDv7 orderId upfront, and fetches GHN shipping fees before opening any SQL transaction.',
+                'Runs FluentValidation pipeline, generates a time-ordered UUIDv7 orderId upfront, and fetches GHN shipping fees before opening any SQL transaction.',
               tech: ['ASP.NET Core 9', 'MediatR', 'FluentValidation', 'UUIDv7'],
             },
           },
@@ -534,13 +534,13 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             w: 194,
             h: 74,
             step: '02',
-            title: 'Idempotent Retry',
+            title: 'EF Retry Recovery',
             subtitle: 'EnableRetryOnFailure()',
             detail: {
               role: 'Transient Failure Recovery',
               summary:
-                'Clears ChangeTracker on EF Core retry and checks Orders.AnyAsync(o => o.Id == orderId) so a post-commit network drop never creates a duplicate order.',
-              tech: ['EF Core ExecutionStrategy', 'Idempotency', 'Result<Guid>'],
+                'Clears ChangeTracker on EF Core retry and checks Orders.AnyAsync(o => o.Id == orderId) so a post-commit connection drop does not duplicate the order within the same request.',
+              tech: ['EF Core ExecutionStrategy', 'UUIDv7 Recovery', 'Result<Guid>'],
             },
           },
           {
@@ -552,13 +552,13 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             w: 186,
             h: 68,
             step: '03',
-            title: 'Row-Level UPDLOCK',
+            title: 'SQL UPDLOCK',
             subtitle: 'Frame + Rx Lens SKUs',
             detail: {
               role: 'Pessimistic Stock Locking',
               summary:
-                'StockQueryExtensions.GetStocksWithLockAsync() runs parameterized SELECT ... WITH (UPDLOCK) for both frame variants and prescription lens variants.',
-              tech: ['WITH (UPDLOCK)', 'Parameterized SQL', 'Zero Oversell'],
+                'StockQueryExtensions.GetStocksWithLockAsync() runs parameterized SELECT ... WITH (UPDLOCK) update locks for both frame variants and prescription lens variants.',
+              tech: ['WITH (UPDLOCK)', 'Parameterized SQL', 'Stock Protection'],
             },
           },
           {
@@ -575,8 +575,8 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Atomic Order & Voucher Integrity',
               summary:
-                'Serializable isolation eliminates phantom reads on voucher usage counts before reserving inventory and committing the order across 26+ DDD entities.',
-              tech: ['Serializable', '26+ DDD Entities', 'IgnoreAutoIncludes'],
+                'Serializable isolation guards the full checkout transaction against phantom reads on voucher usage counts before reserving inventory and committing across 26+ DDD entities.',
+              tech: ['Serializable', '26+ DDD Entities', 'Order Commit'],
             },
           },
           {
@@ -639,7 +639,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Passwordless Cloud Deployment',
               summary:
-                'Builds React 19 + .NET 9 Release artifacts in GitHub Actions and deploys zero-downtime releases to Azure App Service via short-lived OIDC JWT auth.',
+                'Builds React 19 + .NET 9 Release artifacts in GitHub Actions and runs automated Azure App Service deployments via short-lived OIDC JWT login (no static publish profile).',
               tech: ['GitHub Actions', 'Azure OIDC', 'Docker Compose'],
             },
           },
@@ -749,9 +749,9 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             title: 'React + MUI',
             subtitle: 'React Query + MobX',
             detail: {
-              role: 'Decoupled Server & UI State',
+              role: 'Server Cache & Real-Time UI State',
               summary:
-                'Separates server cache, optimistic updates, and infinite pagination in TanStack React Query from local filter/modal UI state in MobX.',
+                'Uses TanStack React Query for server cache, pagination, and optimistic attendance updates (with rollback), paired with MobX for UI state and live SignalR comments.',
               tech: ['React', 'TanStack Query', 'MobX', 'Material-UI'],
             },
           },
@@ -785,8 +785,8 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Resource-Based Authorization',
               summary:
-                'IsHostRequirementHandler inspects route activityId and verifies host ownership via a lightweight AsNoTracking() lookup on ActivityAttendees.',
-              tech: ['AuthorizationHandler', 'AsNoTracking()', 'Route ID'],
+                'IsHostRequirementHandler guards Edit/Delete via route activityId (AsNoTracking() check), while UpdateAttendance handles attendance toggling and host event cancellation.',
+              tech: ['AuthorizationHandler', 'AsNoTracking()', 'UpdateAttendance'],
             },
           },
           {
@@ -852,7 +852,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Relational Persistence & Domain',
               summary:
-                'Persists zero-dependency Domain entities (Activity, User, ActivityAttendee, Comment, Photo) with automatic migrations and startup seeding.',
+                'Persists Domain entities (Activity, User, ActivityAttendee, Comment, Photo) via EF Core 9 with automatic migrations and startup seeding.',
               tech: ['EF Core 9', 'SQLite', '5-Layer Clean Arch'],
             },
           },
@@ -864,12 +864,12 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             w: 158,
             h: 68,
             title: 'Cloudinary',
-            subtitle: 'Photo Pipeline',
+            subtitle: 'Profile Photos',
             detail: {
               role: 'Managed Media Storage',
               summary:
-                'IPhotoService infrastructure adapter handles profile and event photo uploads and cleanup without leaking SDK details into Application.',
-              tech: ['Cloudinary SDK', 'IPhotoService', 'Infrastructure'],
+                'IPhotoService infrastructure adapter handles user profile photo uploads and cleanup without leaking SDK details into Application.',
+              tech: ['Cloudinary SDK', 'IPhotoService', 'Profile Photos'],
             },
           },
         ],
@@ -1006,12 +1006,12 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             w: 146,
             h: 66,
             title: 'JWT + OAuth2',
-            subtitle: 'Google & FB Rotate',
+            subtitle: 'OAuth + JWT Rotate',
             detail: {
               role: 'Multi-Provider Auth Security',
               summary:
-                'Combines Google and Facebook OAuth2 sign-in with short-lived JWT Bearer tokens and refresh token rotation.',
-              tech: ['JWT Bearer', 'Google OAuth', 'Facebook OAuth', 'Rotation'],
+                'Combines Google and Facebook OAuth2 sign-in with application-issued JWT Bearer tokens and refresh token rotation.',
+              tech: ['JWT Bearer', 'Google/FB OAuth', 'Refresh Rotation'],
             },
           },
           {
@@ -1039,13 +1039,13 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             y: 234,
             w: 166,
             h: 68,
-            title: 'Hangfire + xUnit',
-            subtitle: 'Async Jobs & Tests',
+            title: 'Hangfire & xUnit',
+            subtitle: 'Jobs · Course Tests',
             detail: {
-              role: 'Background Processing & QA',
+              role: 'Background Jobs & Unit Tests',
               summary:
-                'Schedules deferred background tasks via Hangfire alongside automated CourseServiceTests written in xUnit.',
-              tech: ['Hangfire', 'xUnit', 'Background Jobs'],
+                'Enqueues deferred background tasks via Hangfire (SchoolController) alongside independent xUnit unit tests covering CourseService.',
+              tech: ['Hangfire', 'xUnit', 'CourseServiceTests'],
             },
           },
           {
@@ -1057,13 +1057,13 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             w: 188,
             h: 78,
             step: '02',
-            title: 'CacheRepository<T>',
-            subtitle: 'IMemoryCache · 30s Slide',
+            title: 'CacheRepository',
+            subtitle: 'Student · 30s Slide',
             detail: {
-              role: 'Generic Repository Decorator',
+              role: 'Student Repository Decorator',
               summary:
-                'Wraps IGenericRepository<T> with 30-second sliding IMemoryCache entries for hot reads and automatic key invalidation on writes without polluting services.',
-              tech: ['Decorator Pattern', 'IMemoryCache', 'Auto-Invalidate'],
+                'Registered in DI for IGenericRepository<Student> with 30-second sliding IMemoryCache reads and write invalidation without polluting business services.',
+              tech: ['Decorator Pattern', 'Student Repo', 'IMemoryCache'],
             },
           },
           {
@@ -1082,9 +1082,9 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
               'SqlQuery · Slow SQL',
             ],
             detail: {
-              role: 'Cross-Cutting Persistence Pipeline',
+              role: 'Sync Persistence Interceptors',
               summary:
-                'ModifyLoggingInterceptor converts hard deletes into soft deletes with timestamps; AuditLoggingInterceptor logs before/after JSON snapshots; SqlQueryLoggingInterceptor flags slow SQL via DbCommandInterceptor.',
+                'Sync SaveChanges and command interceptors: ModifyLoggingInterceptor stamps metadata and soft-delete status; AuditLoggingInterceptor writes before/after JSON snapshots; SqlQueryLoggingInterceptor flags slow SQL.',
               tech: ['Soft Delete', 'AuditLog JSON', 'DbCommandInterceptor'],
             },
           },
