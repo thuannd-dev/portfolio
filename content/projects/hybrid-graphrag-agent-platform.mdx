@@ -14,7 +14,7 @@ coverImage: "/images/graphrag-chat-preview.png"
 coverAlt: "Sanitized Knowledge Chat UI of the Enterprise Hybrid GraphRAG & Agentic AI Platform showing multilingual JP spec analysis, Agent badge, and grounded source citations"
 heroImage: "/images/graphrag-dashboard-preview.png"
 heroAlt: "Sanitized Hub Overview Dashboard showing Documents, Conversations, Chat Messages KPIs, LLM Calls by Status, Top Projects, and Weekly LLM Calls Trend"
-highlightMetric: "32+ Agent Tools · 30+ Dynamic Prompts"
+highlightMetric: "5-Step Agent Limit · 30s Tool Timeout"
 previewLabel: "Sanitized UI Preview"
 disciplines:
   - "AI & GraphRAG"
@@ -33,7 +33,7 @@ techStack:
 ---
 
 <Callout type="note" title="NDA & Confidentiality Notice">
-  This case study documents the generalizable software architecture, database schema design, retrieval pipeline, and agent orchestration guardrails I engineered at FPT Software HCM. Proprietary client identifiers, internal documents, and screenshots are intentionally excluded.
+  This case study documents the generalizable software architecture, database schema design, retrieval pipeline, and agent orchestration guardrails I engineered at FPT Software HCM. All visuals below are anonymized UI prototypes; no proprietary client identifiers, original client documents, or production screenshots are shown.
 </Callout>
 
 ## Overview & Engineering Problem
@@ -101,6 +101,31 @@ Complex multi-step queries (such as generating a Mermaid flowchart *and* cross-c
 - **Indexing & Hybrid Retrieval:** Built **dynamic JSON chunking**, universal/IT **Neo4j 5** graph builders, and **Cypher** retrieval queries (**linked by shared Global IDs** with **Qdrant** hybrid search: dense **BGE-M3** + sparse **BM25** with RRF fusion + **BGE-Reranker**) and fixed unified intent/domain/action routing bugs behind an **Nginx** gateway and multi-provider **LLM Bridge** (AWS Bedrock / Claude).
 - **Automated IT/UT Validation:** Implemented checklist-driven **IT/UT test-case cross-reference validation** (strict JSON findings) over **.NET OpenXML SDK** multi-sheet parsed specs, **estimated to save the team several hours of manual review each week**.
 - **Full-Stack Portal & Embedded React Flow Workspace:** Built project document-status analytics, chat export/session-upload synchronization, and unified manual/auto background ingestion queues (`JobWorker`); embedded a **Next.js 15 + React 19 + React Flow + Zustand** visual graph workspace into ASP.NET Core via **`postMessage`** and refined Canvas, Sources, and Tasks UI/UX.
+
+### 5. Illustrative End-to-End Traceability Walkthrough (Synthetic Data)
+
+To illustrate how hybrid retrieval, graph traversal, and grounding guardrails cooperate without exposing client materials, consider a **synthetic impact-analysis query** over anonymized specification IDs:
+
+```text
+Synthetic Query:
+  "Column ORD_STATUS_CD on table T_ORDER_HEADER expands from CHAR(2) to VARCHAR(4).
+   Which UI screens and IT test cases require updates?"
+
+Step 1 — Qdrant Hybrid Retrieval (BGE-M3 Dense + BM25 Sparse + RRF + BGE-Reranker):
+  -> Exact keyword match locates column spec ORD_STATUS_CD in SPEC-DB-014 (Global ID: GID-402)
+  -> Dense semantic match retrieves bilingual JP/EN business rules referencing order status codes
+
+Step 2 — Neo4j 5 Multi-Hop Graph Expansion (via Shared Global ID: GID-402):
+  DB_COLUMN (T_ORDER_HEADER.ORD_STATUS_CD · GID-402)
+    <- USED_BY      BATCH_JOB  (B-ORD-02 · Nightly Order Sync)
+    <- DISPLAYED_ON SCREEN     (SCR-ORD-003 · Order Detail)
+    <- VERIFIED_BY  TEST_CASE  (IT-ORD-019 · Status Transition Boundary Test)
+
+Step 3 — Grounded Synthesis & Missing-Source Guardrail:
+  -> Emits a structured impact table citing SPEC-DB-014, SPEC-UI-003, and SPEC-IT-019
+  -> Flags gaps explicitly instead of hallucinating:
+     "No linked UI specification found for SCR-ORD-009 — marked as unverified for manual check."
+```
 
 ## Technical Trade-offs & Lessons Learned
 

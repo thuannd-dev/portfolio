@@ -13,6 +13,7 @@ interface PageMetadataOptions {
   imagePath?: string;
   imageAlt?: string;
   publishedTime?: string;
+  modifiedTime?: string;
 }
 
 export function buildPageMetadata({
@@ -23,6 +24,7 @@ export function buildPageMetadata({
   imagePath = DEFAULT_OG_IMAGE_PATH,
   imageAlt,
   publishedTime,
+  modifiedTime,
 }: PageMetadataOptions): Metadata {
   const normalizedPath = path === '/' ? '/' : path.startsWith('/') ? path : `/${path}`;
   const absoluteUrl = normalizedPath === '/' ? `${SITE_URL}/` : `${SITE_URL}${normalizedPath}`;
@@ -48,6 +50,7 @@ export function buildPageMetadata({
       title: fullTitle,
       description,
       ...(publishedTime ? { publishedTime } : {}),
+      ...(modifiedTime ? { modifiedTime } : {}),
       images: [
         {
           url: resolvedImageUrl,
@@ -136,6 +139,7 @@ interface ArticleJsonLdOptions {
   title: string;
   summary: string;
   publishedAt: string;
+  updatedAt?: string;
   tags: string[];
 }
 
@@ -144,6 +148,7 @@ export function buildArticleJsonLd({
   title,
   summary,
   publishedAt,
+  updatedAt,
   tags,
 }: ArticleJsonLdOptions): Record<string, unknown> {
   const url = `${SITE_URL}/articles/${slug}`;
@@ -163,7 +168,7 @@ export function buildArticleJsonLd({
         },
         image: [DEFAULT_OG_IMAGE_URL],
         datePublished: publishedAt,
-        dateModified: publishedAt,
+        dateModified: updatedAt ?? publishedAt,
         inLanguage: 'en',
         keywords: tags,
         author: {

@@ -20,14 +20,14 @@ In local single-user testing, a standard checkout handler looks completely harml
 2. Verify `stock >= requestedQuantity`.
 3. Decrement `stock` and save the order.
 
-Now send two simultaneous checkout requests for that last frame. Under SQL Server's default `READ COMMITTED` isolation, both transactions read `stock = 1`, both pass validation, and both commit—leaving an oversold order. Promotions with a strict redemption cap (e.g., *"First 50 customers"*) suffer from the exact same race condition.
+Now send two simultaneous checkout requests for that last frame. Under SQL Server's default `READ COMMITTED` isolation (when updates write decremented values without an atomic `WHERE Stock >= qty` predicate), both transactions can read `stock = 1` before either commits, pass validation, and produce an oversold order. Promotions with a strict redemption cap (e.g., *"First 50 customers"*) suffer from the exact same race condition.
 
 ## 1. Pessimistic Update Locking with `WITH (UPDLOCK)`
 
 For hot inventory rows where concurrent checkouts compete for limited frames and prescription lenses, **pessimistic update locking** avoids repeated optimistic rollback loops. Inside the checkout transaction, a parameterized EF Core helper locks targeted stock rows with `WITH (UPDLOCK)` while external I/O (like GHN shipping fee calculation) runs strictly *before* opening the transaction:
 
 ```csharp
-// Excerpt from StockQueryExtensions.cs — parameterized WITH (UPDLOCK) helper
+// Excerpt from StockQueryExtensions.cs — parameterized WITH (UPDLOCK) helper (empty-list guard omitted for brevity)
 List<Guid> ids = variantIds.Distinct().ToList();
 string paramList = string.Join(", ", ids.Select((_, i) => $"@p{i}"));
 object[] sqlParams = ids

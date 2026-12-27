@@ -7,14 +7,15 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Github } from 'lucide-react';
 import { TiltFrame } from '@/components/ui/tilt-frame';
 import type { ProjectFrontmatter } from '@/lib/mdx';
+import { PROJECT_DISCIPLINES, type ProjectDiscipline } from '@/lib/project-disciplines';
 import { cn } from '@/lib/utils';
 
-const CATEGORIES = ['All', 'AI & GraphRAG', '.NET Systems', 'Real-Time & Canvas'] as const;
+const CATEGORIES = ['All', ...PROJECT_DISCIPLINES] as const;
 type CategoryFilter = (typeof CATEGORIES)[number];
 
 function matchesFilter(project: ProjectFrontmatter, category: CategoryFilter): boolean {
   if (category === 'All') return true;
-  return project.disciplines.includes(category);
+  return project.disciplines.includes(category as ProjectDiscipline);
 }
 
 export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }) {

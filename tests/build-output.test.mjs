@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import matter from 'gray-matter';
 
 const ROOT = process.cwd();
 const BUILD_APP_DIR = path.join(ROOT, '.next', 'server', 'app');
@@ -142,9 +143,32 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
 
     for (const slug of articleSlugs) {
       const rel = `articles/${slug}.html`;
-      const ld = parseJsonLdTypes(readBuiltHtml(rel), rel);
+      const html = readBuiltHtml(rel);
+      const ld = parseJsonLdTypes(html, rel);
       assert.ok(ld.types.includes('BlogPosting'), `${rel}: missing BlogPosting JSON-LD`);
       assert.ok(ld.types.includes('BreadcrumbList'), `${rel}: missing BreadcrumbList JSON-LD`);
+
+      const { data: fm } = matter(
+        fs.readFileSync(path.join(ROOT, 'content', 'articles', `${slug}.mdx`), 'utf8')
+      );
+      const blog = ld.graph.find((n) => n['@type'] === 'BlogPosting');
+      const expectedModified = fm.updatedAt ?? fm.publishedAt;
+      assert.equal(blog.datePublished, fm.publishedAt, `${rel}: JSON-LD datePublished mismatch`);
+      assert.equal(blog.dateModified, expectedModified, `${rel}: JSON-LD dateModified must match updatedAt`);
+
+      if (fm.updatedAt) {
+        const modifiedMeta = html.match(
+          /<meta property="article:modified_time" content="([^"]+)"/
+        )?.[1];
+        assert.equal(
+          modifiedMeta,
+          fm.updatedAt,
+          `${rel}: missing or mismatched article:modified_time meta tag`
+        );
+      }
+      if (slug === 'react-agent-and-mcp-tool-engine') {
+        assert.equal(blog.datePublished, '2026-10-15', `${rel}: expected post-FPT publishedAt`);
+      }
     }
   });
 

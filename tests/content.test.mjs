@@ -8,6 +8,7 @@ const ROOT = process.cwd();
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const PROJECTS_DIR = path.join(ROOT, 'content', 'projects');
 const ARTICLES_DIR = path.join(ROOT, 'content', 'articles');
+const ALLOWED_DISCIPLINES = new Set(['AI & GraphRAG', '.NET Systems', 'Real-Time & Canvas']);
 const DIAGRAM_CONFIG_FILE = path.join(
   ROOT,
   'src',
@@ -16,6 +17,17 @@ const DIAGRAM_CONFIG_FILE = path.join(
   'architecture',
   'diagram-configs.ts'
 );
+
+function isValidIsoCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return (
+    utc.getUTCFullYear() === year &&
+    utc.getUTCMonth() === month - 1 &&
+    utc.getUTCDate() === day
+  );
+}
 
 function readMdxFiles(dir) {
   return fs
@@ -119,6 +131,25 @@ describe('MDX content, diagram graph & public asset integrity', () => {
         Array.isArray(data.disciplines) && data.disciplines.length > 0,
         `${file}: disciplines must be a non-empty array`
       );
+      for (const discipline of data.disciplines) {
+        assert.ok(
+          ALLOWED_DISCIPLINES.has(discipline),
+          `${file}: unknown discipline "${discipline}" (allowed: ${[...ALLOWED_DISCIPLINES].join(', ')})`
+        );
+      }
+      if (data.updatedAt !== undefined) {
+        assert.ok(
+          isValidIsoCalendarDate(data.updatedAt),
+          `${file}: updatedAt "${data.updatedAt}" must be a valid calendar date YYYY-MM-DD`
+        );
+      }
+      if (file === 'reactivities.mdx') {
+        assert.doesNotMatch(
+          content,
+          /cursor pagination/i,
+          'reactivities.mdx must not claim cursor pagination (GetActivityList returns ToListAsync)'
+        );
+      }
       assert.equal(typeof data.order, 'number', `${file}: order must be a number`);
       assert.ok(!orders.has(data.order), `${file}: duplicate project order ${data.order}`);
       orders.add(data.order);
@@ -175,11 +206,20 @@ describe('MDX content, diagram graph & public asset integrity', () => {
           data.seoDescription.trim().length <= 165,
         `${file}: seoDescription must be 20–165 chars`
       );
-      assert.match(
-        String(data.publishedAt ?? ''),
-        /^\d{4}-\d{2}-\d{2}$/,
-        `${file}: publishedAt must be ISO YYYY-MM-DD`
+      assert.ok(
+        isValidIsoCalendarDate(data.publishedAt),
+        `${file}: publishedAt "${data.publishedAt}" must be a valid calendar date YYYY-MM-DD`
       );
+      if (data.updatedAt !== undefined) {
+        assert.ok(
+          isValidIsoCalendarDate(data.updatedAt),
+          `${file}: updatedAt "${data.updatedAt}" must be a valid calendar date YYYY-MM-DD`
+        );
+        assert.ok(
+          data.updatedAt >= data.publishedAt,
+          `${file}: updatedAt (${data.updatedAt}) cannot precede publishedAt (${data.publishedAt})`
+        );
+      }
       assert.ok(
         Array.isArray(data.tags) && data.tags.length > 0,
         `${file}: tags must be a non-empty array`

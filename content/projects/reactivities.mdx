@@ -36,7 +36,7 @@ githubUrl: "https://github.com/thuannd-dev/Reactivities"
 
 **Reactivities** is a full-stack community platform enabling users to create, manage, and join social events with **real-time SignalR group discussions**, **optimistic attendance updates with automatic rollback**, Cloudinary user profile photo workflows, and resource-based host permissions.
 
-The backend follows a pragmatic **5-layer Clean Architecture** (`Domain`, `Application`, `Infrastructure`, `Persistence`, `API`) with **CQRS (MediatR)**, while the React client combines **TanStack React Query** (server cache, cursor pagination, optimistic mutations) with **MobX** (client UI state and live SignalR comment streams).
+The backend follows a pragmatic **5-layer Clean Architecture** (`Domain`, `Application`, `Infrastructure`, `Persistence`, `API`) with **CQRS (MediatR)**, while the React client combines **TanStack React Query** (server cache and optimistic attendance mutations with rollback) with **MobX** (client UI state and live SignalR comment streams).
 
 <MetricGrid
   items={[
@@ -125,7 +125,7 @@ Every CQRS command flows through a generic `IPipelineBehavior<TRequest, TRespons
 ## Technical Trade-offs & Lessons Learned
 
 - **Pragmatic 5-Layer Clean Architecture + MediatR vs. Strict Repository Indirection:** Structuring the solution into 5 layers (`Domain`, `Application`, `Infrastructure`, `Persistence`, `API`) keeps cross-cutting concerns (`ValidationBehavior<T>`, `IsHostRequirement`, `IPhotoService`) cleanly separated and testable. Pragmatically allowing `Application` handlers to query `AppDbContext` directly avoids redundant repository wrappers—at the trade-off of coupling handlers to EF Core's `DbContext` rather than strict inward-only abstractions.
-- **TanStack React Query + MobX Split vs. Single Global Store:** Offloading REST caching, cursor pagination, and optimistic attendance updates (with rollback on failure) to React Query eliminated manual server-cache synchronization, while **MobX** handles both client UI state (`uiStore.ts`) and live SignalR hub connections/comments (`useComments.ts`). The trade-off is maintaining clear conventions so REST entity caches stay in React Query while ephemeral UI and WebSocket streams live in MobX.
+- **TanStack React Query + MobX Split vs. Single Global Store:** Offloading REST caching and optimistic attendance updates (with rollback on failure) to React Query eliminated manual server-cache synchronization, while **MobX** handles both client UI state (`uiStore.ts`) and live SignalR hub connections/comments (`useComments.ts`). The trade-off is maintaining clear conventions so REST entity caches stay in React Query while ephemeral UI and WebSocket streams live in MobX.
 - **Single-Instance SignalR & SQLite vs. Production Scale-Out:** In-memory SignalR groups keep live comment delivery simple on one API node, but scaling horizontally across multiple instances requires a **Redis backplane** (or Azure SignalR Service) to broadcast across nodes. Separately, migrating persistence from **SQLite** to **PostgreSQL / SQL Server** addresses concurrent write contention, stronger durability, and production operations.
 
 <Callout type="tip" title="Lessons Learned">

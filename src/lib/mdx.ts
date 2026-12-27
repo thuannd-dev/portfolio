@@ -7,12 +7,24 @@ import remarkGfm from 'remark-gfm';
 import rehypeSlug from 'rehype-slug';
 import rehypePrettyCode from 'rehype-pretty-code';
 import { z } from 'zod';
+import { PROJECT_DISCIPLINES } from '@/lib/project-disciplines';
 
 const CONTENT_ROOT = path.join(process.cwd(), 'content');
 
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return (
+    utc.getUTCFullYear() === year &&
+    utc.getUTCMonth() === month - 1 &&
+    utc.getUTCDate() === day
+  );
+}
+
 const isoDateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected ISO date formatted as YYYY-MM-DD');
+  .refine(isValidIsoCalendarDate, 'Expected a valid calendar date formatted as YYYY-MM-DD');
 
 const publicAssetPathSchema = z
   .string()
@@ -37,21 +49,26 @@ const projectFrontmatterSchema = z.object({
   heroAlt: z.string().trim().min(5).optional(),
   highlightMetric: z.string().trim().min(2),
   previewLabel: z.string().trim().min(2),
-  disciplines: z.array(z.string().trim().min(1)).min(1),
+  disciplines: z.array(z.enum(PROJECT_DISCIPLINES)).min(1),
   techStack: z.array(z.string().trim().min(1)).min(1),
   githubUrl: z.string().url().optional(),
   liveUrl: z.string().url().optional(),
 });
 
-const articleFrontmatterSchema = z.object({
-  title: z.string().trim().min(5),
-  summary: z.string().trim().min(20),
-  seoDescription: z.string().trim().min(20).max(165),
-  publishedAt: isoDateSchema,
-  updatedAt: isoDateSchema.optional(),
-  tags: z.array(z.string().trim().min(1)).min(1),
-  featured: z.boolean().optional().default(false),
-});
+const articleFrontmatterSchema = z
+  .object({
+    title: z.string().trim().min(5),
+    summary: z.string().trim().min(20),
+    seoDescription: z.string().trim().min(20).max(165),
+    publishedAt: isoDateSchema,
+    updatedAt: isoDateSchema.optional(),
+    tags: z.array(z.string().trim().min(1)).min(1),
+    featured: z.boolean().optional().default(false),
+  })
+  .refine((data) => !data.updatedAt || data.updatedAt >= data.publishedAt, {
+    message: 'updatedAt cannot precede publishedAt',
+    path: ['updatedAt'],
+  });
 
 export type ProjectFrontmatter = z.infer<typeof projectFrontmatterSchema> & {
   slug: string;

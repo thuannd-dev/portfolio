@@ -2,7 +2,7 @@
 title: "Study-Hub"
 tagline: "Full-stack LMS with automated 10-point exam grading, caching repository decorator & EF Core interceptors"
 summary: "Educational management platform built with three-layered ASP.NET Core 8 + React 19 architecture, automated 10-point exam grading, IMemoryCache Generic Repository decorator for student records, Google/Facebook OAuth sign-in with JWT refresh token rotation, PDF/Excel reports, Hangfire jobs, and EF Core interceptors."
-seoDescription: "ASP.NET Core 8 & React 19 LMS featuring automated 10-point exam grading, CacheRepository<Student> decorator, OAuth/JWT rotation, and EF interceptors."
+seoDescription: "ASP.NET Core 8 and React 19 LMS with 10-point exam auto-grading, Student cache decorator, Google/Facebook sign-in refresh rotation, and EF hooks."
 category: "Full-Stack · Backend Systems"
 year: "2025"
 role: "Full-Stack Developer"
@@ -11,7 +11,7 @@ updatedAt: "2026-12-26"
 featured: true
 order: 4
 coverImage: "/images/studyhub-architecture.svg"
-coverAlt: "Study-Hub 3-layer LMS system architecture showing automated exam grading, OAuth2/JWT rotation, Hangfire jobs, CacheRepository<Student> decorator, and 3 EF Core interceptors"
+coverAlt: "Study-Hub 3-layer LMS system architecture showing automated exam grading, Google/Facebook sign-in and application refresh-token rotation, Hangfire jobs, CacheRepository<Student> decorator, and 3 EF Core interceptors"
 highlightMetric: "Auto-Grading · Cache Decorator · EF Interceptors"
 previewLabel: "System Architecture"
 disciplines:
@@ -38,10 +38,10 @@ Structured cleanly into three layers (`TodoWeb` API, `ToDoWeb.Service`, `ToDoWeb
 
 <MetricGrid
   items={[
-    { label: "Exam Engine", value: "Auto-Grade", detail: "Validated 10-point scoring & grade sync" },
+    { label: "Exam Engine", value: "Auto-Grade", detail: "10-point scoring & existing Grade updates" },
     { label: "Architecture", value: "3-Layer", detail: "API + Service + DataAccess + React 19" },
     { label: "Read Caching", value: "Decorator", detail: "CacheRepository<Student> via IMemoryCache" },
-    { label: "Auth & Logs", value: "JWT + 3 Hooks", detail: "OAuth sign-in, token rotation & EF interceptors" }
+    { label: "Auth & Logs", value: "JWT + 3 Hooks", detail: "Google/FB sign-in, refresh rotation & EF hooks" }
   ]}
 />
 
@@ -49,7 +49,7 @@ Structured cleanly into three layers (`TodoWeb` API, `ToDoWeb.Service`, `ToDoWeb
 
 <ArchitectureDiagram
   variant="study-hub"
-  caption="Three-layered ASP.NET Core 8 + React 19 LMS architecture combining automated exam grading, Google/Facebook OAuth + app-issued JWT rotation, Hangfire background jobs, CacheRepository<Student> decorator, and EF Core interceptors."
+  caption="Three-layered ASP.NET Core 8 + React 19 LMS architecture combining automated exam grading, Google/Facebook sign-in and application refresh-token rotation, Hangfire background jobs, CacheRepository<Student> decorator, and EF Core interceptors."
 />
 
 ## Real Implementation Highlights
@@ -58,13 +58,13 @@ Structured cleanly into three layers (`TodoWeb` API, `ToDoWeb.Service`, `ToDoWeb
 
 In `ExamSubbmissionService.cs`, the core business workflow automates online exam evaluation end to end:
 
-- **Submission Validation & Scoring:** Validates that the target exam exists and the student link is valid, guards against duplicate question IDs and deleted questions, verifies submitted choices against answer keys, computes the normalized **10-point `FinalScore`**, and writes student `Grade` records.
+- **Submission Validation & Scoring:** Checks that the target exam and student enrollment (`CourseStudent`) record exist, guards against duplicate question IDs and deleted questions, verifies submitted choices against answer keys to compute a normalized **10-point `FinalScore`**, and updates an existing `Grade` record when available.
 - **Bulk Reporting & Background Jobs:** Supports **EPPlus Excel import/export** and **dynamic PDF reports**, alongside **Hangfire** background job enqueueing (`SchoolController.cs`) for deferred tasks.
-- **Unit Testing & Multi-Provider Auth:** Includes **xUnit** unit tests covering course business rules (`CourseServiceTests`), plus **Google & Facebook OAuth sign-in** paired with **application-issued JWT Bearer tokens and refresh token rotation** (`UserController.cs`).
+- **Unit Testing & Multi-Provider Auth:** Includes **xUnit** unit tests covering course business rules (`CourseServiceTests`), plus **Google/Facebook sign-in and application refresh-token rotation** (`UserController.cs`).
 
 ### 2. Student Repository Caching Decorator (`CacheRepository.cs`)
 
-To keep caching decoupled from business services, `CacheRepository<T>` decorates `IGenericRepository<T>` with `IMemoryCache` (`30s` sliding expiration on reads and key invalidation on writes) and is registered in DI (`AddDependencyInjection.cs`) specifically for **`IGenericRepository<Student>`**:
+To keep caching decoupled from business services, `CacheRepository<T>` decorates `IGenericRepository<T>` with a **`30s` sliding read cache and list-key invalidation on writes** via `IMemoryCache`, registered in DI (`AddDependencyInjection.cs`) specifically for **`IGenericRepository<Student>`**:
 
 ```csharp
 public class CacheRepository<T>(

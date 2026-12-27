@@ -1,13 +1,23 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Calendar, Clock } from 'lucide-react';
+import { ArrowLeft, Calendar, Clock, RefreshCw } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { StickyToc } from '@/components/mdx/sticky-toc';
 import { mdxComponents } from '@/components/mdx/mdx-components';
 import { JsonLd } from '@/components/seo/json-ld';
 import { compileMdxContent, getAllArticles, getArticleBySlug } from '@/lib/mdx';
 import { buildArticleJsonLd, buildPageMetadata } from '@/lib/seo';
+
+function formatIsoDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
 
 interface ArticleDetailProps {
   params: Promise<{ slug: string }>;
@@ -29,6 +39,7 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
     type: 'article',
     imageAlt: article.meta.title,
     publishedTime: article.meta.publishedAt,
+    modifiedTime: article.meta.updatedAt,
   });
 }
 
@@ -46,6 +57,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
     title: article.meta.title,
     summary: article.meta.summary,
     publishedAt: article.meta.publishedAt,
+    updatedAt: article.meta.updatedAt,
     tags: article.meta.tags,
   });
 
@@ -74,12 +86,21 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
         <div className="flex flex-wrap items-center gap-4 pt-2 font-mono text-xs text-[var(--text-muted)]">
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5" />
-            {new Date(article.meta.publishedAt).toLocaleDateString('en-US', {
-              year: 'numeric',
-              month: 'long',
-              day: 'numeric',
-            })}
+            <time dateTime={article.meta.publishedAt}>
+              {formatIsoDate(article.meta.publishedAt)}
+            </time>
           </span>
+          {article.meta.updatedAt && article.meta.updatedAt !== article.meta.publishedAt ? (
+            <span className="inline-flex items-center gap-1.5">
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>
+                Updated{' '}
+                <time dateTime={article.meta.updatedAt}>
+                  {formatIsoDate(article.meta.updatedAt)}
+                </time>
+              </span>
+            </span>
+          ) : null}
           <span className="inline-flex items-center gap-1.5">
             <Clock className="h-3.5 w-3.5" />
             {article.meta.readingTime}

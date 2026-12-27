@@ -575,8 +575,8 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Atomic Order & Voucher Integrity',
               summary:
-                'Serializable isolation guards the full checkout transaction against phantom reads on voucher usage counts before reserving inventory and committing across 26+ DDD entities.',
-              tech: ['Serializable', '26+ DDD Entities', 'Order Commit'],
+                'Checks voucher quotas under Serializable isolation and commits the order, inventory reservations, and related checkout records atomically.',
+              tech: ['Serializable', 'Voucher Quotas', 'Order & Stock Commit'],
             },
           },
           {
@@ -751,7 +751,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Server Cache & Real-Time UI State',
               summary:
-                'Uses TanStack React Query for server cache, pagination, and optimistic attendance updates (with rollback), paired with MobX for UI state and live SignalR comments.',
+                'Uses TanStack React Query for server cache and optimistic attendance updates with rollback, paired with MobX for UI state and live SignalR comments.',
               tech: ['React', 'TanStack Query', 'MobX', 'Material-UI'],
             },
           },
@@ -963,7 +963,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
     filename: 'architecture / study-hub-decorator-interceptors.svg',
     badge: '3-Layer LMS · Decorator + Interceptors',
     ariaLabel:
-      'Study-Hub 3-layer LMS architecture diagram showing React 19 client, JWT and OAuth2 rotation, ASP.NET Core 8 auto-grading services, Hangfire, CacheRepository decorator branching on cache hit vs miss through 3 EF Core interceptors into SQL Server and Serilog.',
+      'Study-Hub 3-layer LMS architecture diagram showing React 19 client, Google/Facebook sign-in and application refresh-token rotation, ASP.NET Core 8 auto-grading services, Hangfire, CacheRepository decorator branching on cache hit vs miss through 3 EF Core interceptors into SQL Server and Serilog.',
     views: [
       {
         id: 'lms',
@@ -1006,11 +1006,11 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             w: 146,
             h: 66,
             title: 'JWT + OAuth2',
-            subtitle: 'OAuth + JWT Rotate',
+            subtitle: 'Google/FB + Refresh',
             detail: {
               role: 'Multi-Provider Auth Security',
               summary:
-                'Combines Google and Facebook OAuth2 sign-in with application-issued JWT Bearer tokens and refresh token rotation.',
+                'Combines Google/Facebook sign-in with application-issued JWT Bearer tokens and application refresh-token rotation.',
               tech: ['JWT Bearer', 'Google/FB OAuth', 'Refresh Rotation'],
             },
           },
@@ -1062,7 +1062,7 @@ export const PROJECT_DIAGRAMS: Record<ArchitectureVariant, ProjectDiagramConfig>
             detail: {
               role: 'Student Repository Decorator',
               summary:
-                'Registered in DI for IGenericRepository<Student> with 30-second sliding IMemoryCache reads and write invalidation without polluting business services.',
+                'Registered in DI for IGenericRepository<Student> with a 30s sliding read cache and list-key invalidation on writes without polluting business services.',
               tech: ['Decorator Pattern', 'Student Repo', 'IMemoryCache'],
             },
           },
