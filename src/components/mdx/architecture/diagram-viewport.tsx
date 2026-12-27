@@ -123,9 +123,14 @@ function InteractiveSvgStage({
   }, [fullscreen, zoom, stageRef]);
 
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
-    if (!canPan || e.button !== 0) return;
+    if (e.button !== 0) return;
     const target = e.target as HTMLElement | SVGElement | null;
-    if (target?.closest('[role="button"]')) return;
+    if (target?.closest('[data-node-id]')) {
+      // Blurring a keyboard preview must not reveal the old selection under the pointer.
+      if (keyboardTarget) onPanChange(pan);
+      return;
+    }
+    if (!canPan) return;
 
     suppressNextClickRef.current = false;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -196,10 +201,12 @@ function InteractiveSvgStage({
       onFocusCapture={(event) => {
         const target = event.target.closest<SVGGElement>('[data-node-id]');
         const id = target?.dataset.nodeId;
-        if (id && id !== selectedNodeId && target.matches(':focus-visible')) {
-          setKeyboardTarget(id);
-          surface.reveal();
-        }
+        if (!active || !id || !target.matches(':focus-visible')) return;
+        // Locate already owns its focus and zoom. Tab may revisit a selected
+        // node after manual panning, so reveal it even when its ID hasn't changed.
+        if (surface.camera.intent === 'locate') return;
+        setKeyboardTarget(id);
+        surface.reveal();
       }}
       onBlurCapture={() => setKeyboardTarget(null)}
       onScroll={event => {
@@ -374,6 +381,7 @@ function StepsListView({
                 </div>
                 <button
                   type="button"
+                  aria-label={`Locate ${node.title}`}
                   onClick={() => onSelectAndFocus(node)}
                   className="inline-flex cursor-pointer items-center gap-1 font-mono text-[10.5px] font-semibold text-[var(--accent-primary)] hover:underline"
                 >
@@ -386,6 +394,29 @@ function StepsListView({
         })}
       </ol>
     </div>
+  );
+}
+
+function ZoomResetButton({
+  fullscreen,
+  camera: { scale, pan },
+  reset,
+}: Pick<DiagramCamera, 'camera' | 'reset'> & { fullscreen: boolean }) {
+  const atRest = scale === 1 && pan.x === 0 && pan.y === 0;
+  const action = fullscreen ? 'Fit diagram to frame' : 'Reset diagram to 100%';
+  const label = atRest ? (fullscreen ? 'Fit' : 'Reset') : `${Math.round(scale * 100)}%`;
+  const name = atRest ? action : `${label} — ${action}`;
+
+  return (
+    <button
+      type="button"
+      onClick={reset}
+      aria-label={name}
+      title={name}
+      className="min-w-[46px] cursor-pointer rounded-full px-1.5 py-1 text-center text-[10.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
+    >
+      {label}
+    </button>
   );
 }
 
@@ -578,7 +609,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
       mode: displayMode,
       setMode: setDisplayMode,
       reveal,
-      camera: { scale, pan },
+      camera,
       reset,
       zoom,
     }: DiagramCamera
@@ -680,30 +711,18 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             <button
               type="button"
               onClick={() => zoom(-ZOOM_STEP)}
-              disabled={scale <= MIN_SCALE}
+              disabled={camera.scale <= MIN_SCALE}
               aria-label="Zoom out diagram"
               title="Zoom out (-)"
               className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={reset}
-              aria-label={fullscreen ? 'Fit diagram to frame (100%)' : 'Reset diagram to 100%'}
-              title={fullscreen ? 'Fit to screen (0)' : 'Reset to 100%'}
-              className="min-w-[46px] cursor-pointer rounded-full px-1.5 py-1 text-center text-[10.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
-            >
-              {scale === 1 && pan.x === 0 && pan.y === 0
-                ? fullscreen
-                  ? 'Fit'
-                  : 'Reset'
-                : `${Math.round(scale * 100)}%`}
-            </button>
+            <ZoomResetButton fullscreen={fullscreen} camera={camera} reset={reset} />
             <button
               type="button"
               onClick={() => zoom(ZOOM_STEP)}
-              disabled={scale >= MAX_SCALE}
+              disabled={camera.scale >= MAX_SCALE}
               aria-label="Zoom in diagram"
               title="Zoom in (+)"
               className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40 sm:h-7 sm:w-7 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
@@ -713,7 +732,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
           </div>
         ) : null}
 
-        {displayMode === 'diagram' && (scale !== 1 || pan.x !== 0 || pan.y !== 0) ? (
+        {displayMode === 'diagram' && (camera.scale !== 1 || camera.pan.x !== 0 || camera.pan.y !== 0) ? (
           <button
             type="button"
             onClick={reset}
@@ -841,33 +860,46 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
               <button
                 type="button"
                 onClick={() => focusNode(inspectedNode, fullscreen)}
-                aria-label={`Zoom to ${inspectedNode.title}`}
-                title="Zoom to selected component"
+                aria-label={`Focus on ${inspectedNode.title}`}
+                title={`Focus on ${inspectedNode.title}`}
                 className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 font-mono text-[10px] text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
               >
                 <LocateFixed className="h-3 w-3" />
                 Focus
               </button>
-              <button
-                type="button"
-                onClick={() => setSelectedNodeId(null)}
-                aria-label="Clear selected component"
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 font-mono text-[10px] text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
-              >
-                <X className="h-3 w-3" />
-                Clear
-              </button>
             </>
-          ) : !inspectedNode ? (
-            <button
-              type="button"
-              onClick={() => stepNode(1, fullscreen)}
-              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 self-start rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 font-mono text-[10.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] sm:self-auto"
-            >
-              Step through ({currentView.nodes.length})
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
           ) : null}
+          {/* Keep one DOM button across Clear → Step through so focus survives. */}
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedNodeId) {
+                setHoveredNodeId(null);
+                setSelectedNodeId(null);
+              } else {
+                stepNode(1, fullscreen);
+              }
+            }}
+            aria-label={selectedNodeId ? 'Clear selected component' : undefined}
+            className={cn(
+              'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border bg-[var(--bg-surface)] font-mono transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]',
+              selectedNodeId
+                ? 'border-[var(--border-subtle)] px-2.5 text-[10px] text-[var(--text-muted)]'
+                : 'shrink-0 self-start border-[var(--border-strong)] px-3 text-[10.5px] font-medium text-[var(--text-primary)] sm:self-auto'
+            )}
+          >
+            {selectedNodeId ? (
+              <>
+                <X aria-hidden="true" className="h-3 w-3" />
+                Clear
+              </>
+            ) : (
+              <>
+                Step through ({currentView.nodes.length})
+                <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+              </>
+            )}
+          </button>
         </div>
       </div>
     </div>

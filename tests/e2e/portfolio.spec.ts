@@ -212,7 +212,7 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     await expandBtn.click();
 
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('button', { name: 'Fit diagram to frame (100%)' })).toHaveText(
+    await expect(dialog.getByRole('button', { name: 'Fit diagram to frame', exact: true })).toHaveText(
       'Fit'
     );
 
@@ -231,12 +231,12 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
       );
     }
 
-    await listItems.nth(1).getByRole('button', { name: 'Locate' }).click();
+    await dialog.getByRole('button', { name: 'Locate Validate & Pre-Calc', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Diagram', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
-    await expect(dialog.getByRole('button', { name: 'Fit diagram to frame (100%)' })).toHaveText(
+    await expect(dialog.getByRole('button', { name: '160% — Fit diagram to frame', exact: true })).toHaveText(
       '160%'
     );
   });
@@ -447,7 +447,7 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
 
     // Steps -> Locate must keep focus inside the dialog on the targeted SVG node (never BODY)
     await dialog.getByRole('button', { name: 'Steps' }).click();
-    await dialog.locator('ol > li').nth(1).getByRole('button', { name: 'Locate' }).click();
+    await dialog.getByRole('button', { name: 'Locate Nginx', exact: true }).click();
 
     await expect
       .poll(async () =>
@@ -694,10 +694,10 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     await page.setViewportSize({ width: 390, height: 844 });
 
     const cases = [
-      { slug: 'hybrid-graphrag-agent-platform', nodeId: 'bedrock' },
-      { slug: 'glasses-ecommerce', nodeId: 'oidc' },
-      { slug: 'reactivities', nodeId: 'cloudinary' },
-      { slug: 'study-hub', nodeId: 'serilog' },
+      { slug: 'hybrid-graphrag-agent-platform', nodeId: 'bedrock', title: 'AWS Bedrock' },
+      { slug: 'glasses-ecommerce', nodeId: 'oidc', title: 'Azure OIDC' },
+      { slug: 'reactivities', nodeId: 'cloudinary', title: 'Cloudinary' },
+      { slug: 'study-hub', nodeId: 'serilog', title: 'Serilog' },
     ];
 
     for (const c of cases) {
@@ -712,7 +712,7 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
       });
 
       await figure.getByRole('button', { name: 'Steps' }).click();
-      await figure.locator('ol > li').last().getByRole('button', { name: 'Locate' }).click();
+      await figure.getByRole('button', { name: `Locate ${c.title}`, exact: true }).click();
 
       await expect
         .poll(async () =>
@@ -752,9 +752,9 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     await figure.getByRole('button', { name: 'Expand diagram fullscreen' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Steps' }).click();
-    await dialog.locator('ol > li').last().getByRole('button', { name: 'Locate' }).click();
+    await dialog.getByRole('button', { name: 'Locate AWS Bedrock', exact: true }).click();
 
-    await expect(dialog.getByRole('button', { name: 'Fit diagram to frame (100%)' })).toHaveText(
+    await expect(dialog.getByRole('button', { name: '160% — Fit diagram to frame', exact: true })).toHaveText(
       '160%'
     );
     const modalZoomTouch = await dialog

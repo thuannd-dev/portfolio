@@ -8,9 +8,9 @@ const graph = '/projects/hybrid-graphrag-agent-platform';
 const button = (root: Locator, name: string) => root.getByRole('button', { name, exact: true });
 const node = (root: Locator, id: string) => root.locator(`[data-node-id="${id}"]`);
 
-async function locate(root: Locator, index: number) {
+async function locate(root: Locator, title: string) {
   await button(root, 'Steps').click();
-  await button(root, 'Locate').nth(index).click();
+  await button(root, `Locate ${title}`).click();
 }
 
 async function load(page: Page, path = graph) {
@@ -30,7 +30,7 @@ for (const [variant, config] of Object.entries(PROJECT_DIAGRAMS)) {
       if (config.views.length > 1) await figure.getByRole('tab', { name: view.label }).click();
       for (const i of [0, Math.floor(view.nodes.length / 2), view.nodes.length - 1]) {
         const id = view.nodes[i].id;
-        await locate(figure, i);
+        await locate(figure, view.nodes[i].title);
         await inFrame(figure, id);
         await expect(node(figure, id)).toBeFocused();
         await page.setViewportSize({ width: 390, height: 760 });
@@ -54,12 +54,12 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       const figure = await load(page);
       await button(figure, 'Expand diagram fullscreen').click();
       const modal = page.getByRole('dialog');
-      await locate(modal, -1);
+      await locate(modal, 'AWS Bedrock');
       await inFrame(modal, 'bedrock');
       for (const size of [landscape, portrait, landscape]) {
         await page.setViewportSize(size);
         await inFrame(modal, 'bedrock');
-        await locate(modal, -1);
+        await locate(modal, 'AWS Bedrock');
         await inFrame(modal, 'bedrock');
       }
       await button(modal, 'Next component').click();
@@ -73,11 +73,11 @@ test('restore latest selection and inline zoom on Escape, Close and backdrop', a
   const figure = await load(page);
   const trigger = button(figure, 'Expand diagram fullscreen');
   for (const method of ['escape', 'close', 'backdrop']) {
-    await locate(figure, 0);
+    await locate(figure, 'Portal & Canvas');
     await inFrame(figure, 'portal');
     await trigger.click();
     const modal = page.getByRole('dialog');
-    await locate(modal, -1);
+    await locate(modal, 'AWS Bedrock');
     await inFrame(modal, 'bedrock');
     if (method === 'escape') await page.keyboard.press('Escape');
     else if (method === 'close') await button(modal, 'Close fullscreen diagram').click();
@@ -91,7 +91,7 @@ test('restore latest selection and inline zoom on Escape, Close and backdrop', a
 
 test('inline reset and Previous reveal the selection using native scroll', async ({ page }) => {
   const figure = await load(page);
-  await locate(figure, -1);
+  await locate(figure, 'AWS Bedrock');
   await inFrame(figure, 'bedrock');
   await button(figure, 'Reset zoom and pan').click();
   await inFrame(figure, 'bedrock');
@@ -108,7 +108,7 @@ test('inline reset and Previous reveal the selection using native scroll', async
 
 test('wide node fits on navigation from 240%', async ({ page }) => {
   const figure = await load(page);
-  await locate(figure, 1);
+  await locate(figure, 'Nginx');
   await inFrame(figure, 'nginx');
   for (let i = 0; i < 5; i++) await button(figure, 'Zoom in diagram').click();
   await expect(figure.getByText('240%', { exact: true })).toBeVisible();
@@ -125,9 +125,9 @@ test('landscape open, switch views during Locate, confirm Steps selection and re
   const trigger = button(figure, 'Expand diagram fullscreen');
   const modal = page.getByRole('dialog');
   await trigger.click();
-  await locate(modal, -1);
+  await locate(modal, 'AWS Bedrock');
   await inFrame(modal, 'bedrock');
-  await locate(modal, 0);
+  await locate(modal, 'Portal & Canvas');
   await modal.getByRole('tab', { name: /Control Plane/ }).click();
   await expect(modal.locator('[data-node-id][aria-pressed=true]')).toHaveCount(0);
   await button(modal, 'Steps').click();
@@ -137,8 +137,8 @@ test('landscape open, switch views during Locate, confirm Steps selection and re
   await inFrame(figure, 'neo4j-sync');
   await trigger.click();
   await inFrame(modal, 'neo4j-sync');
-  await expect(button(modal, 'Fit diagram to frame (100%)')).toHaveText('Fit');
-  await locate(modal, 0);
+  await expect(button(modal, 'Fit diagram to frame')).toHaveText('Fit');
+  await locate(modal, 'Admin Console');
   await page.keyboard.press('Escape');
   await trigger.click();
   await inFrame(modal, 'admin');
@@ -164,7 +164,7 @@ test('Clear keeps native inline scroll and an unselected Steps mode survives clo
     el.scrollLeft = 145;
   });
   await trigger.click();
-  await locate(modal, -1);
+  await locate(modal, 'AWS Bedrock');
   await button(modal, 'Clear selected component').click();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
@@ -190,11 +190,11 @@ for (const touch of [true, false]) {
       const figure = await load(page);
       await button(figure, 'Expand diagram fullscreen').click();
       const modal = page.getByRole('dialog');
-      await locate(modal, -1);
+      await locate(modal, 'AWS Bedrock');
       const canvas = modal.locator('[data-diagram-canvas]');
       const panX = () => canvas.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41);
       for (const fit of [false, true]) {
-        if (fit) await button(modal, 'Fit diagram to frame (100%)').click();
+        if (fit) await button(modal, '160% — Fit diagram to frame').click();
         await inFrame(modal, 'bedrock');
         const initial = await panX();
         const rect = (await modal.locator('[data-diagram-stage]').boundingBox())!;
@@ -221,7 +221,7 @@ for (const touch of [true, false]) {
         }
         await expect.poll(panX).toBeCloseTo(initial + 160, 0);
         await page.setViewportSize(fit ? portrait : { width: 390, height: 760 });
-        await expect(button(modal, 'Zoom to AWS Bedrock')).toBeVisible();
+        await expect(button(modal, 'Focus on AWS Bedrock')).toBeVisible();
         await expect(node(modal, 'bedrock')).toHaveAttribute('aria-pressed', 'true');
         await canvas.evaluate(async (el) => {
           await new Promise(requestAnimationFrame);
@@ -240,7 +240,7 @@ test('Tab reveals a focused node without selecting it or borrowing the other zoo
   page,
 }) => {
   const figure = await load(page);
-  await locate(figure, -1);
+  await locate(figure, 'AWS Bedrock');
   await inFrame(figure, 'bedrock');
   for (const id of ['neo4j', 'qdrant']) {
     await page.keyboard.press('Shift+Tab');

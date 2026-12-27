@@ -230,11 +230,53 @@ export function SemanticNode({
 
   const strokeWidth = selected ? 2.2 : highlighted ? 1.85 : isPrimary ? 1.55 : 1.2;
 
+  // The outer dashed ring follows keyboard focus independently of selection.
+  const radius = kind === 'cloud' ? 18 : kind === 'stack' ? 12 : 14;
+  const outlines = (
+    <>
+      {selected && (
+        <rect
+          aria-hidden="true"
+          pointerEvents="none"
+          x={x - 4}
+          y={y - 4}
+          width={w + 8}
+          height={h + 8}
+          rx={radius}
+          fill="none"
+          stroke="var(--accent-primary)"
+          strokeOpacity={0.35}
+          strokeWidth={2}
+        />
+      )}
+      <rect
+        data-focus-ring=""
+        aria-hidden="true"
+        pointerEvents="none"
+        className="hidden group-focus-visible/node:block"
+        x={x - 8}
+        y={y - 8}
+        width={w + 16}
+        height={h + 16}
+        rx={radius + 4}
+        fill="none"
+        stroke="var(--text-primary)"
+        strokeWidth={2}
+        strokeDasharray="5 3"
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  );
+
   const interactiveProps = {
     role: 'button' as const,
     tabIndex: 0,
     'data-node-id': id,
     'aria-pressed': selected,
+    // SVG text already supplies the accessible name. Stacks show only their
+    // items, so provide their component name as additional context.
+    'aria-description': kind === 'stack' ? `${title} — ${subtitle}` : undefined,
+    className: `group/node cursor-pointer transition-opacity focus:outline-hidden focus-visible:opacity-100 focus-visible:transition-none ${dimmed ? 'opacity-[0.28]' : 'opacity-100'}`,
     onClick: (e: React.MouseEvent) => {
       e.stopPropagation();
       onSelect(id);
@@ -245,14 +287,8 @@ export function SemanticNode({
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         e.stopPropagation();
-        onSelect(id);
+        if (!e.repeat) onSelect(id);
       }
-    },
-    style: {
-      cursor: 'pointer',
-      opacity: dimmed ? 0.28 : 1,
-      transition: 'opacity 180ms ease',
-      outline: 'none',
     },
   };
 
@@ -265,19 +301,7 @@ export function SemanticNode({
 
     return (
       <g {...interactiveProps}>
-        {selected && (
-          <rect
-            x={x - 4}
-            y={y - 4}
-            width={w + 8}
-            height={h + 8}
-            rx={14}
-            fill="none"
-            stroke="var(--accent-primary)"
-            strokeOpacity={0.35}
-            strokeWidth={2}
-          />
-        )}
+        {outlines}
         {/* Cylinder body */}
         <path
           d={`M ${x} ${topCy} L ${x} ${bottomCy} A ${rx} ${ry} 0 0 0 ${x + w} ${bottomCy} L ${x + w} ${topCy} Z`}
@@ -332,19 +356,7 @@ export function SemanticNode({
   if (kind === 'window') {
     return (
       <g {...interactiveProps}>
-        {selected && (
-          <rect
-            x={x - 4}
-            y={y - 4}
-            width={w + 8}
-            height={h + 8}
-            rx={14}
-            fill="none"
-            stroke="var(--accent-primary)"
-            strokeOpacity={0.35}
-            strokeWidth={2}
-          />
-        )}
+        {outlines}
         <rect
           x={x}
           y={y}
@@ -398,19 +410,7 @@ export function SemanticNode({
   if (kind === 'cloud') {
     return (
       <g {...interactiveProps}>
-        {selected && (
-          <rect
-            x={x - 4}
-            y={y - 4}
-            width={w + 8}
-            height={h + 8}
-            rx={18}
-            fill="none"
-            stroke="var(--accent-primary)"
-            strokeOpacity={0.35}
-            strokeWidth={2}
-          />
-        )}
+        {outlines}
         <rect
           x={x}
           y={y}
@@ -458,19 +458,7 @@ export function SemanticNode({
     const itemH = (h - gap * (items.length - 1)) / items.length;
     return (
       <g {...interactiveProps}>
-        {selected && (
-          <rect
-            x={x - 4}
-            y={y - 4}
-            width={w + 8}
-            height={h + 8}
-            rx={12}
-            fill="none"
-            stroke="var(--accent-primary)"
-            strokeOpacity={0.35}
-            strokeWidth={2}
-          />
-        )}
+        {outlines}
         {items.map((item, idx) => {
           const iy = y + idx * (itemH + gap);
           return (
@@ -511,19 +499,7 @@ export function SemanticNode({
   // Default: 'process'
   return (
     <g {...interactiveProps}>
-      {selected && (
-        <rect
-          x={x - 4}
-          y={y - 4}
-          width={w + 8}
-          height={h + 8}
-          rx={14}
-          fill="none"
-          stroke="var(--accent-primary)"
-          strokeOpacity={0.35}
-          strokeWidth={2}
-        />
-      )}
+      {outlines}
       <rect
         x={x}
         y={y}
