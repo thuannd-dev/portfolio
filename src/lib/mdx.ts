@@ -242,8 +242,8 @@ export async function compileMdxContent(source: string) {
         rehypePrettyCode,
         {
           theme: {
-            dark: 'vitesse-dark',
-            light: 'vitesse-light',
+            dark: 'github-dark-default',
+            light: 'github-light-default',
           },
           keepBackground: false,
         },

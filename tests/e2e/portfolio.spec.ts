@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test.describe('Portfolio E2E Browser Smoke Suite', () => {
@@ -10,7 +11,10 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
 
     await page.goto('/');
     await expect(
-      page.locator('#intro').getByText('NGUYỄN DƯƠNG THUẬN', { exact: true })
+      page.locator('#intro .sr-only').getByText('NGUYỄN DƯƠNG THUẬN', { exact: true })
+    ).toBeAttached();
+    await expect(
+      page.locator('#intro [aria-hidden="true"]').getByText('NGUYỄN DƯƠNG THUẬN', { exact: true })
     ).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Software Engineer');
     await expect(page.getByRole('link', { name: /View Selected Work/i })).toBeVisible();
@@ -506,5 +510,55 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
       return { lines: Math.round(rect.height / lh), overflow: Math.max(0, rect.right - 320) };
     });
     expect(heroPill).toEqual({ lines: 1, overflow: 0 });
+  });
+
+  test('12. Axe-core WCAG 2.1 AA audit passes with zero violations across Dark and Light modes', async ({
+    browser,
+  }) => {
+    const routesToAudit = [
+      '/',
+      '/projects',
+      '/projects/glasses-ecommerce',
+      '/projects/hybrid-graphrag-agent-platform',
+      '/articles/concurrency-and-idempotency-in-dotnet-ecommerce',
+      '/contact',
+    ];
+
+    for (const theme of ['dark', 'light'] as const) {
+      const context = await browser.newContext({ viewport: { width: 1366, height: 800 } });
+      const page = await context.newPage();
+      await page.addInitScript((t) => {
+        window.localStorage.setItem('theme', t);
+      }, theme);
+
+      for (const route of routesToAudit) {
+        await page.goto(route, { waitUntil: 'networkidle' });
+        await page.waitForFunction(
+          (t) => document.documentElement.classList.contains(t),
+          theme,
+          { timeout: 5000 }
+        );
+
+        if (route === '/' && theme === 'dark') {
+          await expect(page.locator('#intro p').first().locator('.sr-only')).toHaveText(
+            'NGUYỄN DƯƠNG THUẬN'
+          );
+          await expect(page.locator('span[aria-label="NGUYỄN DƯƠNG THUẬN"]')).toHaveCount(0);
+        }
+
+        const audit = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze();
+
+        expect(
+          audit.violations,
+          `Expected 0 axe WCAG 2.1 AA violations on [${theme}] ${route}, found: ${JSON.stringify(
+            audit.violations.map((v) => ({ id: v.id, count: v.nodes.length }))
+          )}`
+        ).toEqual([]);
+      }
+
+      await context.close();
+    }
   });
 });

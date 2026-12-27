@@ -44,10 +44,11 @@ npm test
 
 | Suite | Coverage |
 |---|---|
-| `tests/content.test.mjs` | MDX frontmatter integrity, public image/PDF existence, diagram graph consistency (unique IDs, valid edges), and internal cross-links |
-| `tests/build-output.test.mjs` | 100% TOC link ↔ rendered heading ID match, self-referencing canonicals & OG tags across all static routes (none on `404`), Schema.org JSON-LD (`affiliation`), SSR no-JS visibility (`opacity:0` guard), and meta description length |
-| `tests/contact-api.test.mjs` | Live `next start` tests covering `/contact` SSR POST form & status banners, `405` GET rejection, `400` Zod `fieldErrors` & malformed JSON, `413` oversized payload, `415` content-type, `429` rate limit, honeypot, no-JS `303` redirect with zero PII in `Location`, and production `503 MAIL_NOT_CONFIGURED` |
-| `tests/e2e/portfolio.spec.ts` | Playwright Chromium browser smoke tests (`npm run test:browser`): no-JS homepage & no-JS Contact POST, draft locking during slow submit, Mobile Menu & Diagram focus traps + `inert`, Mobile Diagram `Fit`/`Steps`/`Locate`, Scroll-Spy & Sticky TOC, Reduced Motion theme toggle, and `404` `noindex` |
+| `tests/content.test.mjs` | MDX frontmatter integrity (strict real calendar dates, `PROJECT_DISCIPLINES` enum), public image/PDF existence, diagram graph consistency, and internal cross-links |
+| `tests/diagram-geometry.test.mjs` | Pure unit tests for 2D `Fit` scaling (`844×390` landscape, `390×844` portrait, `1366×768` desktop) and clamped `Locate` pan coordinates |
+| `tests/build-output.test.mjs` | 100% TOC link ↔ rendered heading ID match, self-referencing canonicals & OG tags (none on `404`), Schema.org JSON-LD (`affiliation`, synced `dateModified`), SSR no-JS visibility, and meta description length |
+| `tests/contact-api.test.mjs` | Live `next start` tests covering `/contact` SSR POST form & status banners (blocking `?status=demo` on prod), `405`, `400` Zod `fieldErrors`, `413` streaming 16 KB cap (including Vietnamese UTF-8), `415`, `429`, honeypot, no-JS `303` `#contact-result` redirect with zero PII, and production `503` |
+| `tests/e2e/portfolio.spec.ts` | 12 Playwright Chromium & `@axe-core/playwright` browser tests (`npm run test:browser`): no-JS homepage & Contact `#contact-result`, 400 async focus & draft preservation, Mobile Menu & Diagram focus traps + `inert`, `844×390` 2D Fit & touch Copy Code, fullscreen modal `tablist` & `Locate` focus, `1024×600` sidebar & `320px` Hero, and `0`-violation WCAG 2.1 AA Dark + Light audits |
 
 ---
 

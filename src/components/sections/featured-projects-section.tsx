@@ -57,9 +57,9 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
               >
                 <Link
                   href={`/projects/${project.slug}`}
-                  aria-label={`Read ${project.title} case study`}
                   className="block rounded-[var(--radius-lg)]"
                 >
+                  <span className="sr-only">Read {project.title} case study — </span>
                   <TiltFrame chromeLabel={project.previewLabel}>
                     <div className="relative aspect-video w-full overflow-hidden">
                       <Image

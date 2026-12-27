@@ -19,7 +19,7 @@ export function MetricsStrip() {
                 <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)] sm:text-[11px] sm:tracking-[0.14em]">
                   {item.label}
                 </span>
-                <span className="font-mono text-[10px] text-[var(--accent-secondary)] opacity-75">
+                <span className="font-mono text-[10px] font-medium text-[var(--accent-secondary)]">
                   0{idx + 1}
                 </span>
               </div>

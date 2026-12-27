@@ -90,8 +90,11 @@ export function TiltFrame({
           style={{ background: spotlight }}
         />
 
-        {/* Minimal technical browser/device chrome bar */}
-        <div className="relative z-10 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-4 py-2.5">
+        {/* Minimal technical browser/device chrome bar (decorative when wrapped inside a project card link) */}
+        <div
+          aria-hidden="true"
+          className="relative z-10 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-4 py-2.5"
+        >
           <div className="flex items-center gap-1.5" aria-hidden="true">
             <span className="h-2.5 w-2.5 rounded-full bg-[var(--border-strong)] transition-colors group-hover:bg-[var(--accent-primary)]" />
             <span className="h-2.5 w-2.5 rounded-full bg-[var(--border-strong)] transition-colors group-hover:bg-[var(--accent-secondary)]" />

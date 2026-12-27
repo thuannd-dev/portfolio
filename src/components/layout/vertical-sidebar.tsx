@@ -118,7 +118,7 @@ export function VerticalSidebar() {
       >
         <Link
           href="/"
-          aria-label={`${profile.name} — Home`}
+          aria-label={`${profile.monogram} — ${profile.name} Home`}
           className="shrink-0 rounded-md"
         >
           <Monogram
@@ -204,15 +204,12 @@ export function VerticalSidebar() {
 
       {/* Mobile Top Header */}
       <header className="sticky top-0 z-40 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-5 py-3 backdrop-blur-md lg:hidden">
-        <Link
-          href="/"
-          aria-label={`${profile.name} — Home`}
-          className="flex items-center gap-3 rounded-md"
-        >
+        <Link href="/" className="flex items-center gap-3 rounded-md">
           <Monogram label={profile.monogram} className="h-9 w-9" />
           <span className="font-mono text-xs font-semibold tracking-[0.08em] text-[var(--text-primary)]">
             thuannd.cv
           </span>
+          <span className="sr-only"> — {profile.name} Home</span>
         </Link>
 
         <div className="flex items-center gap-2.5">
