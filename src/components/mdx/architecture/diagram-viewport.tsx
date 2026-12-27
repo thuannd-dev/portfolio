@@ -4,13 +4,13 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent,
-  type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -32,12 +32,8 @@ import {
 import { useDialogFocusTrap } from '@/hooks/use-dialog-focus-trap';
 import { cn } from '@/lib/utils';
 import type { ProjectDiagramConfig } from './diagram-configs';
-import {
-  computeFitDimensions,
-  computeFocusPan,
-  computeFocusScale,
-  parseViewBox,
-} from './diagram-geometry';
+import { MAX_SCALE, MIN_SCALE } from './diagram-geometry';
+import { useDiagramCamera, useStageLayout, type DiagramCamera } from './use-diagram-camera';
 import {
   BoundaryFrame,
   DiagramDefs,
@@ -52,70 +48,53 @@ interface DiagramViewportProps {
   caption?: string;
 }
 
-type DisplayMode = 'diagram' | 'steps';
-
-const MIN_SCALE = 0.65;
-const MAX_SCALE = 2.4;
 const ZOOM_STEP = 0.25;
 const HOVER_LEAVE_DELAY_MS = 220;
-
-function clampScale(next: number) {
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(next * 100) / 100));
-}
-
-function measureStageInnerBox(el: HTMLElement): { width: number; height: number } {
-  const style = window.getComputedStyle(el);
-  const padX =
-    (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
-  const padY =
-    (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
-  return {
-    width: Math.max(0, el.clientWidth - padX),
-    height: Math.max(0, el.clientHeight - padY),
-  };
-}
 
 interface InteractiveSvgProps {
   view: DiagramViewConfig;
   ariaLabel: string;
   scopeId: string;
-  scale: number;
-  pan: { x: number; y: number };
+  surface: DiagramCamera;
+  active: boolean;
   fullscreen: boolean;
   activeNodeId: string | null;
   selectedNodeId: string | null;
   connectedNodeIds: Set<string>;
   connectedEdgeIds: Set<string>;
-  stageContainerRef?: RefObject<HTMLDivElement | null>;
-  canvasContainerRef?: RefObject<HTMLDivElement | null>;
   onSelectNode: (id: string | null) => void;
   onHoverNode: (id: string | null) => void;
-  onPanChange: (next: { x: number; y: number }) => void;
-  onWheelZoom: (deltaY: number, ctrlOrMeta: boolean) => void;
 }
 
 function InteractiveSvgStage({
   view,
   ariaLabel,
   scopeId,
-  scale,
-  pan,
+  surface,
+  active,
   fullscreen,
   activeNodeId,
   selectedNodeId,
   connectedNodeIds,
   connectedEdgeIds,
-  stageContainerRef,
-  canvasContainerRef,
   onSelectNode,
   onHoverNode,
-  onPanChange,
-  onWheelZoom,
 }: InteractiveSvgProps) {
-  const internalStageRef = useRef<HTMLDivElement>(null);
-  const stageRef = stageContainerRef ?? internalStageRef;
+  const {
+    camera: { scale, pan },
+    drag: onPanChange,
+    zoom,
+  } = surface;
+  // Keyboard navigation may reveal a different node without selecting it.
+  const [keyboardTarget, setKeyboardTarget] = useState<string | null>(null);
+  const { stageRef, canvasRef, fitDims } = useStageLayout(
+    surface,
+    view,
+    keyboardTarget ?? selectedNodeId,
+    fullscreen,
+    active
+  );
   const [dragging, setDragging] = useState(false);
-  const [stageBox, setStageBox] = useState<{ width: number; height: number } | null>(null);
   const suppressNextClickRef = useRef(false);
   const dragOrigin = useRef<{
     pointerId: number;
@@ -126,46 +105,7 @@ function InteractiveSvgStage({
     moved: boolean;
   } | null>(null);
 
-  const canPan = fullscreen || scale > 1.01;
-  const vb = useMemo(() => parseViewBox(view.viewBox), [view.viewBox]);
-
-  // Measure live stage dimensions via ResizeObserver so fullscreen Fit fits both width & height
-  useEffect(() => {
-    const el = stageRef.current;
-    if (!el || !fullscreen) {
-      setStageBox(null);
-      return;
-    }
-
-    const update = () => {
-      const next = measureStageInnerBox(el);
-      setStageBox((prev) =>
-        prev && prev.width === next.width && prev.height === next.height ? prev : next
-      );
-    };
-
-    update();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [fullscreen, stageRef]);
-
-  const fitDims = useMemo(() => {
-    if (!fullscreen || !stageBox || stageBox.width <= 0 || stageBox.height <= 0) {
-      return null;
-    }
-    return computeFitDimensions({
-      stageWidth: stageBox.width,
-      stageHeight: stageBox.height,
-      viewBoxWidth: vb.width,
-      viewBoxHeight: vb.height,
-      paddingX: 4,
-      paddingY: 4,
-      maxWidth: 1160,
-      constrainHeight: true,
-    });
-  }, [fullscreen, stageBox, vb.height, vb.width]);
+  const canPan = fullscreen || scale > 1;
 
   // Register non-passive wheel listener in fullscreen (never hijack native Ctrl/Cmd browser zoom)
   useEffect(() => {
@@ -175,12 +115,12 @@ function InteractiveSvgStage({
     const handleNativeWheel = (e: globalThis.WheelEvent) => {
       if (e.ctrlKey || e.metaKey) return;
       e.preventDefault();
-      onWheelZoom(e.deltaY, false);
+      zoom(e.deltaY < 0 ? 0.15 : -0.15);
     };
 
     el.addEventListener('wheel', handleNativeWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleNativeWheel);
-  }, [fullscreen, onWheelZoom, stageRef]);
+  }, [fullscreen, zoom, stageRef]);
 
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
     if (!canPan || e.button !== 0) return;
@@ -197,6 +137,7 @@ function InteractiveSvgStage({
       originY: pan.y,
       moved: false,
     };
+    onPanChange(pan);
     setDragging(true);
   }
 
@@ -251,6 +192,19 @@ function InteractiveSvgStage({
   return (
     <div
       ref={stageRef}
+      data-diagram-stage=""
+      onFocusCapture={(event) => {
+        const target = event.target.closest<SVGGElement>('[data-node-id]');
+        const id = target?.dataset.nodeId;
+        if (id && id !== selectedNodeId && target.matches(':focus-visible')) {
+          setKeyboardTarget(id);
+          surface.reveal();
+        }
+      }}
+      onBlurCapture={() => setKeyboardTarget(null)}
+      onScroll={event => {
+        if (active && !canPan) surface.scrollLeft.current = event.currentTarget.scrollLeft;
+      }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -260,7 +214,7 @@ function InteractiveSvgStage({
         'relative select-none bg-[var(--bg-surface)]',
         fullscreen
           ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2.5 sm:p-6 [@media(max-height:500px)]:p-2'
-          : scale > 1.01
+          : scale > 1
             ? 'overflow-hidden p-3 sm:p-5'
             : 'overflow-x-auto p-3 sm:p-5 md:overflow-hidden',
         canPan && 'touch-none',
@@ -268,7 +222,8 @@ function InteractiveSvgStage({
       )}
     >
       <div
-        ref={canvasContainerRef}
+        ref={canvasRef}
+        data-diagram-canvas=""
         className={cn(
           'mx-auto origin-center transition-transform duration-150 ease-out',
           dragging && 'transition-none',
@@ -333,7 +288,7 @@ function InteractiveSvgStage({
       </div>
 
       {/* Subtle pan indicator when zoomed */}
-      {canPan ? (
+      {canPan && !selectedNodeId && !keyboardTarget ? (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/90 px-2.5 py-1 font-mono text-[10px] text-[var(--text-muted)] backdrop-blur-sm"
@@ -438,26 +393,16 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
   const reactId = useId().replace(/:/g, '');
   const prefersReducedMotion = useReducedMotion();
   const [viewIndex, setViewIndex] = useState(0);
-  const [displayMode, setDisplayMode] = useState<DisplayMode>('diagram');
-  const [scale, setScale] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const inline = useDiagramCamera();
+  const modal = useDiagramCamera();
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [pendingLocate, setPendingLocate] = useState<{
-    node: DiagramNodeConfig;
-    fullscreen: boolean;
-  } | null>(null);
-
   const hoverLeaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expandButtonRef = useRef<HTMLButtonElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const modalCloseRef = useRef<HTMLButtonElement>(null);
-  const inlineStageRef = useRef<HTMLDivElement>(null);
-  const inlineCanvasRef = useRef<HTMLDivElement>(null);
-  const modalStageRef = useRef<HTMLDivElement>(null);
-  const modalCanvasRef = useRef<HTMLDivElement>(null);
   const inlineTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const modalTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -470,18 +415,14 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
     };
   }, []);
 
-  // Re-center pan on viewport resize or mobile orientation change
-  useEffect(() => {
-    const recenter = () => {
-      setPan({ x: 0, y: 0 });
-    };
-    window.addEventListener('orientationchange', recenter);
-    window.addEventListener('resize', recenter, { passive: true });
-    return () => {
-      window.removeEventListener('orientationchange', recenter);
-      window.removeEventListener('resize', recenter);
-    };
-  }, []);
+  const openedFromView = useRef<number | null>(null);
+  const { reveal: restoreInline, reset: resetInline } = inline;
+  useLayoutEffect(() => {
+    if (isFullscreen || openedFromView.current === null) return;
+    if (selectedNodeId) restoreInline();
+    else if (openedFromView.current !== viewIndex) resetInline();
+    openedFromView.current = null;
+  }, [isFullscreen, resetInline, restoreInline, selectedNodeId, viewIndex]);
 
   const handleHoverNode = useCallback((id: string | null) => {
     if (hoverLeaveTimer.current) {
@@ -534,154 +475,21 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
     };
   }, [activeNodeId, currentView, selectedNodeId]);
 
-  const handleReset = useCallback(() => {
-    setScale(1);
-    setPan({ x: 0, y: 0 });
-  }, []);
-
-  const handleZoomIn = useCallback(() => {
-    setScale((prev) => clampScale(prev + ZOOM_STEP));
-  }, []);
-
-  const handleZoomOut = useCallback(() => {
-    setScale((prev) => {
-      const next = clampScale(prev - ZOOM_STEP);
-      if (next <= 1) setPan({ x: 0, y: 0 });
-      return next;
-    });
-  }, []);
-
-  const handleWheelZoom = useCallback((deltaY: number) => {
-    const step = deltaY < 0 ? 0.15 : -0.15;
-    setScale((prev) => {
-      const next = clampScale(prev + step);
-      if (next <= 1) setPan({ x: 0, y: 0 });
-      return next;
-    });
-  }, []);
-
-  const computePanForNode = useCallback(
-    (node: DiagramNodeConfig, fullscreenMode: boolean, overrideScale?: number) => {
-      const vb = parseViewBox(currentView.viewBox);
-      const stageEl = fullscreenMode ? modalStageRef.current : inlineStageRef.current;
-      const canvasEl = fullscreenMode ? modalCanvasRef.current : inlineCanvasRef.current;
-
-      const inner = stageEl ? measureStageInnerBox(stageEl) : { width: 640, height: 300 };
-      const stageW = inner.width > 0 ? inner.width : 640;
-      const stageH = inner.height > 0 ? inner.height : 300;
-
-      // Measure the actual pre-transform SVG wrapper box so inline min-w-[620px] matches the render coordinate system
-      let baseWidth = canvasEl?.offsetWidth ?? 0;
-      let baseHeight = canvasEl?.offsetHeight ?? 0;
-      if (baseWidth <= 0 || baseHeight <= 0) {
-        const fallbackDims = computeFitDimensions({
-          stageWidth: stageW,
-          stageHeight: stageH,
-          viewBoxWidth: vb.width,
-          viewBoxHeight: vb.height,
-          paddingX: fullscreenMode ? 4 : 0,
-          paddingY: fullscreenMode ? 4 : 0,
-          maxWidth: fullscreenMode ? 1160 : Number.POSITIVE_INFINITY,
-          constrainHeight: fullscreenMode,
-        });
-        baseWidth = fallbackDims.width;
-        baseHeight = fallbackDims.height;
-      }
-
-      const targetScale = overrideScale ?? computeFocusScale(stageW, baseWidth, fullscreenMode);
-      const targetPan = computeFocusPan({
-        node,
-        viewBox: vb,
-        baseWidth,
-        baseHeight,
-        stageWidth: stageW,
-        stageHeight: stageH,
-        focusScale: targetScale,
-      });
-
-      return { stageEl, targetScale, targetPan };
-    },
-    [currentView.viewBox]
-  );
-
-  const applyNodeFocusAndPan = useCallback(
-    (node: DiagramNodeConfig, fullscreenMode: boolean) => {
-      const { stageEl, targetScale, targetPan } = computePanForNode(node, fullscreenMode);
-
-      // Reset any prior native horizontal scroll on inline mobile stage before applying CSS transform pan
-      if (stageEl) {
-        stageEl.scrollLeft = 0;
-        stageEl.scrollTop = 0;
-      }
-
-      setScale(targetScale);
-      setPan(targetPan);
-
-      const nodeEl = stageEl?.querySelector<SVGGElement>(`[data-node-id="${node.id}"]`);
-      if (nodeEl && typeof nodeEl.focus === 'function') {
-        nodeEl.focus({ preventScroll: true });
-      }
-    },
-    [computePanForNode]
-  );
-
-  const focusNode = useCallback((node: DiagramNodeConfig, fullscreenMode: boolean) => {
-    setDisplayMode('diagram');
+  function focusNode(node: DiagramNodeConfig, fullscreen: boolean) {
     setSelectedNodeId(node.id);
-    setPendingLocate({ node, fullscreen: fullscreenMode });
-  }, []);
+    (fullscreen ? modal : inline).reveal(true);
+  }
 
-  // Wait until diagram stage is mounted & measured before panning + moving keyboard focus to the node
-  useEffect(() => {
-    if (!pendingLocate || displayMode !== 'diagram') return;
-    let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        applyNodeFocusAndPan(pendingLocate.node, pendingLocate.fullscreen);
-        setPendingLocate(null);
-      });
-    });
-    return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-    };
-  }, [applyNodeFocusAndPan, displayMode, pendingLocate]);
+  function stepNode(delta: number, fullscreen: boolean) {
+    const total = currentView.nodes.length;
+    if (!total) return;
+    const start = selectedIdx < 0 && delta < 0 ? 0 : selectedIdx;
+    const next = currentView.nodes[(start + delta + total) % total];
+    setSelectedNodeId(next.id);
+    (fullscreen ? modal : inline).reveal();
+  }
 
-  const stepNode = useCallback(
-    (delta: number, fullscreenMode: boolean) => {
-      const total = currentView.nodes.length;
-      if (total === 0) return;
-      const nextIdx =
-        selectedIdx < 0
-          ? delta > 0
-            ? 0
-            : total - 1
-          : (selectedIdx + delta + total) % total;
-      const nextNode = currentView.nodes[nextIdx];
-      setSelectedNodeId(nextNode.id);
-
-      // When zoomed in, keep the newly stepped node inside the viewport without stealing button focus
-      if (displayMode === 'diagram' && scale > 1.01) {
-        const { stageEl, targetPan } = computePanForNode(nextNode, fullscreenMode, scale);
-        if (stageEl) {
-          const nodeEl = stageEl.querySelector<SVGGElement>(`[data-node-id="${nextNode.id}"]`);
-          const stageRect = stageEl.getBoundingClientRect();
-          const nodeRect = nodeEl?.getBoundingClientRect();
-          const outOfView =
-            !nodeRect ||
-            nodeRect.left < stageRect.left + 4 ||
-            nodeRect.right > stageRect.right - 4 ||
-            nodeRect.top < stageRect.top + 4 ||
-            nodeRect.bottom > stageRect.bottom - 4;
-          if (outOfView) {
-            setPan(targetPan);
-          }
-        }
-      }
-    },
-    [computePanForNode, currentView.nodes, displayMode, scale, selectedIdx]
-  );
-
+  const resetActive = isFullscreen ? modal.reset : inline.reset;
   const handleSwitchView = useCallback((idx: number) => {
     if (hoverLeaveTimer.current) {
       clearTimeout(hoverLeaveTimer.current);
@@ -690,9 +498,8 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
     setViewIndex(idx);
     setSelectedNodeId(null);
     setHoveredNodeId(null);
-    setScale(1);
-    setPan({ x: 0, y: 0 });
-  }, []);
+    resetActive();
+  }, [resetActive]);
 
   const handleTabKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLButtonElement>, idx: number, fullscreenMode: boolean) => {
@@ -715,17 +522,19 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
   );
 
   const closeFullscreen = useCallback(() => {
+    setHoveredNodeId(null);
     setIsFullscreen(false);
-    setScale(1);
-    setPan({ x: 0, y: 0 });
   }, []);
 
-  const openFullscreen = useCallback(() => {
+  function openFullscreen() {
+    setHoveredNodeId(null);
+    openedFromView.current = viewIndex;
+    const stage = inline.stageRef.current;
+    if (stage && inline.camera.scale <= 1) inline.scrollLeft.current = stage.scrollLeft;
+    modal.setMode('diagram');
+    modal.reset();
     setIsFullscreen(true);
-    // Always open at Fit (100%) on both desktop and mobile so edges are never cropped
-    setScale(1);
-    setPan({ x: 0, y: 0 });
-  }, []);
+  }
 
   // Fullscreen modal focus trap, Escape close, inert background & focus return
   useDialogFocusTrap({
@@ -737,9 +546,10 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
     backgroundElementId: 'app-shell-root',
   });
 
+  const { mode: modalMode, zoom: zoomModal, reset: resetModal } = modal;
   // Fullscreen zoom shortcuts (strictly ignoring Ctrl / Cmd / Alt so native browser zoom still works)
   useEffect(() => {
-    if (!isFullscreen || displayMode !== 'diagram') return;
+    if (!isFullscreen || modalMode !== 'diagram') return;
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -748,23 +558,31 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
 
       if (e.key === '+' || e.key === '=') {
         e.preventDefault();
-        handleZoomIn();
+        zoomModal(ZOOM_STEP);
       } else if (e.key === '-') {
         e.preventDefault();
-        handleZoomOut();
+        zoomModal(-ZOOM_STEP);
       } else if (e.key === '0') {
         e.preventDefault();
-        handleReset();
+        resetModal();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [displayMode, isFullscreen, handleZoomIn, handleZoomOut, handleReset]);
+  }, [modalMode, isFullscreen, zoomModal, resetModal]);
 
-  const zoomPercent = Math.round(scale * 100);
-
-  const renderToolbar = (fullscreen: boolean) => (
+  const renderToolbar = (
+    fullscreen: boolean,
+    {
+      mode: displayMode,
+      setMode: setDisplayMode,
+      reveal,
+      camera: { scale, pan },
+      reset,
+      zoom,
+    }: DiagramCamera
+  ) => (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3.5 py-2 sm:px-4 [@media(max-height:500px)]:py-1.5">
       {/* Left: View tabs or view label */}
       <div className="flex flex-wrap items-center gap-2">
@@ -830,7 +648,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
           <button
             type="button"
             aria-pressed={displayMode === 'diagram'}
-            onClick={() => setDisplayMode('diagram')}
+            onClick={() => (selectedNodeId ? reveal() : setDisplayMode('diagram'))}
             className={cn(
               'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors sm:h-6',
               displayMode === 'diagram'
@@ -861,7 +679,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
           <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
             <button
               type="button"
-              onClick={handleZoomOut}
+              onClick={() => zoom(-ZOOM_STEP)}
               disabled={scale <= MIN_SCALE}
               aria-label="Zoom out diagram"
               title="Zoom out (-)"
@@ -871,16 +689,20 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             </button>
             <button
               type="button"
-              onClick={handleReset}
-              aria-label="Fit diagram to frame (100%)"
-              title="Fit to screen (0)"
+              onClick={reset}
+              aria-label={fullscreen ? 'Fit diagram to frame (100%)' : 'Reset diagram to 100%'}
+              title={fullscreen ? 'Fit to screen (0)' : 'Reset to 100%'}
               className="min-w-[46px] cursor-pointer rounded-full px-1.5 py-1 text-center text-[10.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
             >
-              {scale === 1 && pan.x === 0 && pan.y === 0 ? 'Fit' : `${zoomPercent}%`}
+              {scale === 1 && pan.x === 0 && pan.y === 0
+                ? fullscreen
+                  ? 'Fit'
+                  : 'Reset'
+                : `${Math.round(scale * 100)}%`}
             </button>
             <button
               type="button"
-              onClick={handleZoomIn}
+              onClick={() => zoom(ZOOM_STEP)}
               disabled={scale >= MAX_SCALE}
               aria-label="Zoom in diagram"
               title="Zoom in (+)"
@@ -894,7 +716,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
         {displayMode === 'diagram' && (scale !== 1 || pan.x !== 0 || pan.y !== 0) ? (
           <button
             type="button"
-            onClick={handleReset}
+            onClick={reset}
             aria-label="Reset zoom and pan"
             title="Fit to screen"
             className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] sm:h-7 sm:w-7 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
@@ -1052,6 +874,8 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
   );
 
   const renderMainBody = (fullscreen: boolean) => {
+    const surface = fullscreen ? modal : inline;
+    const displayMode = surface.mode;
     const activeBody = (
       <>
         {displayMode === 'diagram' ? (
@@ -1059,19 +883,15 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             view={currentView}
             ariaLabel={config.ariaLabel}
             scopeId={`${reactId}-${fullscreen ? 'modal' : 'inline'}`}
-            scale={scale}
-            pan={pan}
+            surface={surface}
+            active={isFullscreen === fullscreen}
             fullscreen={fullscreen}
             activeNodeId={activeNodeId}
             selectedNodeId={selectedNodeId}
             connectedNodeIds={connectedNodeIds}
             connectedEdgeIds={connectedEdgeIds}
-            stageContainerRef={fullscreen ? modalStageRef : inlineStageRef}
-            canvasContainerRef={fullscreen ? modalCanvasRef : inlineCanvasRef}
             onSelectNode={setSelectedNodeId}
             onHoverNode={handleHoverNode}
-            onPanChange={setPan}
-            onWheelZoom={handleWheelZoom}
           />
         ) : (
           <StepsListView
@@ -1125,7 +945,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
   return (
     <figure className="my-9 space-y-3">
       <div className="overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
-        {renderToolbar(false)}
+        {renderToolbar(false, inline)}
         {renderMainBody(false)}
 
         {/* Non-JS fallback component summary */}
@@ -1168,7 +988,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
                 onClick={(e) => e.stopPropagation()}
                 className="flex h-[90vh] w-[95vw] max-w-[1440px] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl"
               >
-                {renderToolbar(true)}
+                {renderToolbar(true, modal)}
                 {renderMainBody(true)}
               </div>
             </div>,

@@ -74,7 +74,7 @@ export function computeFitDimensions({
 }: FitDimensionsParams): FitDimensionsResult {
   const safeVbW = viewBoxWidth > 0 ? viewBoxWidth : 840;
   const safeVbH = viewBoxHeight > 0 ? viewBoxHeight : 356;
-  const availW = Math.max(120, Math.min(stageWidth - paddingX, maxWidth));
+  const availW = Math.max(1, Math.min(stageWidth - paddingX, maxWidth));
   const ratioW = availW / safeVbW;
 
   if (!constrainHeight || stageHeight <= 0) {
@@ -85,13 +85,13 @@ export function computeFitDimensions({
     };
   }
 
-  const availH = Math.max(80, stageHeight - paddingY);
+  const availH = Math.max(1, stageHeight - paddingY);
   const ratioH = availH / safeVbH;
   const fitRatio = Math.min(ratioW, ratioH);
 
   return {
-    width: Math.max(120, Math.floor(safeVbW * fitRatio)),
-    height: Math.max(64, Math.floor(safeVbH * fitRatio)),
+    width: Math.max(1, Math.floor(safeVbW * fitRatio)),
+    height: Math.max(1, Math.floor(safeVbH * fitRatio)),
     fitRatio,
   };
 }
@@ -189,4 +189,38 @@ export function projectNodeRect(
   const bottom = svgTop + ((params.node.y + params.node.h - params.viewBox.y) / safeVbH) * scaledH;
 
   return { left, right, top, bottom };
+}
+
+export const MIN_SCALE = 0.65;
+export const MAX_SCALE = 2.4;
+
+// Navigation may need a smaller scale than the user's zoom. Preserve the
+// original scale if the target already fits, including the focus margin.
+export function resolveRevealScale(
+  requested: number,
+  {
+    node,
+    viewBox,
+    baseWidth,
+    baseHeight,
+    stageWidth,
+    stageHeight,
+    edgePadding = 8,
+  }: Omit<FocusPanParams, 'focusScale'>
+): number {
+  const ratio = Math.min(baseWidth / viewBox.width, baseHeight / viewBox.height);
+  if (ratio <= 0 || stageWidth <= 0 || stageHeight <= 0) return requested;
+  const limit = Math.min(
+    (stageWidth - 2 * edgePadding) / (node.w * ratio),
+    (stageHeight - 2 * edgePadding) / (node.h * ratio)
+  );
+  return Math.max(MIN_SCALE, Math.min(requested, MAX_SCALE, Math.floor(limit * 100) / 100));
+}
+
+// Positive means move the drawing right/down. For native scroll, invert the sign.
+export function computeRevealDelta(start: number, end: number, extent: number, margin = 8): number {
+  if (end - start > extent - 2 * margin) return (extent - start - end) / 2;
+  if (start < margin) return margin - start;
+  if (end > extent - margin) return extent - margin - end;
+  return 0;
 }

@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   computeFitDimensions,
+  computeRevealDelta,
+  resolveRevealScale,
   computeFocusPan,
   computeFocusScale,
   parseViewBox,
   projectNodeRect,
 } from '../src/components/mdx/architecture/diagram-geometry.ts';
+import { PROJECT_DIAGRAMS } from '../src/components/mdx/architecture/diagram-configs.ts';
 
 describe('Architecture diagram pure geometry helpers', () => {
   it('parses valid viewBox strings and falls back safely on malformed input', () => {
@@ -146,5 +149,72 @@ describe('Architecture diagram pure geometry helpers', () => {
         `${node.label}: projected Y [${projected.top}, ${projected.bottom}] clipped outside [0, ${stageHeight}]`
       );
     }
+  });
+});
+
+describe('Navigation in real diagram views', () => {
+  for (const view of Object.values(PROJECT_DIAGRAMS).flatMap(config => config.views)) {
+    it(`fits every ${view.id} node at each requested zoom`, () => {
+      const viewBox = parseViewBox(view.viewBox);
+      for (const [stageWidth, stageHeight, baseWidth] of [
+        [316, Math.round(620 * viewBox.height / viewBox.width), 620],
+        [340, 422, 336],
+        [778, 164, Math.floor(160 * viewBox.width / viewBox.height)],
+      ]) {
+        const baseHeight = Math.round(baseWidth * viewBox.height / viewBox.width);
+        for (const node of view.nodes) {
+          const layout = { viewBox, node, stageWidth, stageHeight, baseWidth, baseHeight };
+          for (const zoom of [0.65, 1, 1.2, 1.6, 2.4]) {
+            const focusScale = resolveRevealScale(zoom, layout);
+            assert.ok(focusScale <= zoom && focusScale >= 0.65);
+            const params = { ...layout, focusScale };
+            const pan = computeFocusPan(params);
+            const r = projectNodeRect({ ...params, pan });
+            assert.ok(Math.min(r.left, stageWidth - r.right, r.top, stageHeight - r.bottom) >= -1,
+              `${node.id} at ${zoom}: ${JSON.stringify(r)}`);
+          }
+        }
+      }
+    });
+  }
+
+  it('moves only the overflowing edge and centers oversized targets', () => {
+    assert.equal(computeRevealDelta(10, 40, 100), 0);
+    assert.equal(computeRevealDelta(-10, 40, 100), 18);
+    assert.equal(computeRevealDelta(10, 109, 130), 0);
+    assert.equal(computeRevealDelta(36, 109, 100), -17);
+    assert.equal(computeRevealDelta(-5, 125, 100), -10);
+  });
+
+  it('handles scrolling, degenerate boxes and targets too large even at minimum zoom', () => {
+    const params = {
+      viewBox: parseViewBox('0 0 620 250'),
+      node: { x: 500, y: 30, w: 110, h: 50 },
+      stageWidth: 316, stageHeight: 250, baseWidth: 620, baseHeight: 250,
+    };
+    const left = 145;
+    const r = projectNodeRect({ ...params, focusScale: 1, pan: { x: 0, y: 0 } });
+    const dx = computeRevealDelta(r.left - left, r.right - left, params.stageWidth);
+    assert.equal(left - dx, 302);
+    assert.equal(resolveRevealScale(1.2, { ...params, stageHeight: 0 }), 1.2);
+    assert.equal(resolveRevealScale(1.6, { ...params, stageWidth: 40 }), 0.65);
+    const fit = computeFitDimensions({ stageWidth: 320, stageHeight: 64, viewBoxWidth: 840,
+      viewBoxHeight: 356, paddingY: 4, constrainHeight: true });
+    assert.ok(fit.height > 0 && fit.height <= 60);
+  });
+
+  it('uses the real origin and leaves unmeasured boxes alone', () => {
+    const params = {
+      viewBox: parseViewBox('10 20 840 356'),
+      node: { x: 366, y: 46, w: 246, h: 72 },
+      stageWidth: 316, stageHeight: 263, baseWidth: 620, baseHeight: 263,
+      originX: 130, originY: 131.5,
+    };
+    assert.equal(resolveRevealScale(2.4, { ...params, baseWidth: 0 }), 2.4);
+    const focusScale = resolveRevealScale(2.4, params);
+    assert.equal(focusScale, 1.65);
+    const pan = computeFocusPan({ ...params, focusScale });
+    const r = projectNodeRect({ ...params, focusScale, pan });
+    assert.ok(Math.abs((r.left + r.right) / 2 - params.stageWidth / 2) < 1);
   });
 });
