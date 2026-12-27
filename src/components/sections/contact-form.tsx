@@ -1,17 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import {
-  AlertCircle,
-  Check,
-  CheckCircle2,
-  Copy,
-  Loader2,
-  Mail,
-  Send,
-} from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { AlertCircle, Check, CheckCircle2, Copy, Loader2, Mail, Send } from 'lucide-react';
+import { EmailAddress } from '@/components/ui/email-address';
 import { profile } from '@/data/profile';
 import {
+  CONTACT_FIELD_ORDER,
   CONTACT_LIMITS,
   contactSchema,
   extractContactFieldErrors,
@@ -30,25 +24,23 @@ type BannerState = {
 
 type FocusTarget = ContactFieldName | 'result';
 
+const emptyDraft = { name: '', email: '', message: '', website: '' };
+const idleBanner: BannerState = { status: 'idle', feedback: '' };
+
 interface ContactFormProps {
   initialStatus?: string;
   initialCode?: string;
 }
 
 export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
-  const initialBanner = resolveContactBannerFromParams(
-    initialStatus,
-    initialCode,
-    profile.email
-  );
+  const initialBanner = resolveContactBannerFromParams(initialStatus, initialCode, profile.email);
 
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
-  const [website, setWebsite] = useState(''); // honeypot
+  const [draft, setDraft] = useState(emptyDraft);
+  const { name, email, message, website } = draft;
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [serverBanner, setServerBanner] = useState<BannerState>(initialBanner);
-  const [fieldErrors, setFieldErrors] = useState<ContactFieldErrors>({});
+  const [serverFieldErrors, setServerFieldErrors] = useState<ContactFieldErrors>({});
   const [pendingFocusTarget, setPendingFocusTarget] = useState<FocusTarget | null>(null);
   const [copied, setCopied] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -59,11 +51,14 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
   const emailRef = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const draftRef = useRef({ name: '', email: '', message: '' });
+  const requestRef = useRef<AbortController | null>(null);
+  const leftForm = useRef(false);
 
-  draftRef.current = { name, email, message };
-
-  // Derive validation banner directly during render so fixing one field immediately updates guidance
+  const validation = hasSubmitted ? contactSchema.safeParse(draft) : null;
+  const fieldErrors =
+    validation && !validation.success
+      ? { ...serverFieldErrors, ...extractContactFieldErrors(validation.error) }
+      : serverFieldErrors;
   const validationBanner = getContactValidationBanner(fieldErrors);
   const displayStatus: 'idle' | 'submitting' | 'success' | 'error' = isSubmitting
     ? 'submitting'
@@ -96,58 +91,28 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
     };
   }, [initialStatus]);
 
-  // Move focus AFTER React re-enables the <fieldset> so inputs are focusable
-  useEffect(() => {
-    if (isSubmitting || !pendingFocusTarget) return;
-    if (pendingFocusTarget === 'result') {
-      const active = document.activeElement;
-      const userMovedElsewhere =
-        active !== null &&
-        active !== document.body &&
-        Boolean(formRef.current) &&
-        !formRef.current?.contains(active);
-      if (!userMovedElsewhere) {
-        resultRef.current?.focus();
-      }
-      setPendingFocusTarget(null);
-      return;
-    }
+  useEffect(() => () => requestRef.current?.abort(), []);
 
-    const target =
-      pendingFocusTarget === 'name'
-        ? nameRef.current
-        : pendingFocusTarget === 'email'
-          ? emailRef.current
-          : messageRef.current;
-    target?.focus();
+  // The disabled fieldset can temporarily move focus to BODY. Only restore it
+  // after React unlocks the inputs, and only if the user stayed in the form.
+  useLayoutEffect(() => {
+    if (isSubmitting || !pendingFocusTarget) return;
+    const active = document.activeElement;
+    if (
+      !leftForm.current &&
+      (!active || active === document.body || formRef.current?.contains(active))
+    ) {
+      const targets = { name: nameRef, email: emailRef, message: messageRef, result: resultRef };
+      targets[pendingFocusTarget].current?.focus();
+    }
     setPendingFocusTarget(null);
   }, [isSubmitting, pendingFocusTarget]);
 
-  function queueFirstInvalidFieldFocus(errors: ContactFieldErrors): boolean {
-    if (errors.name) {
-      setPendingFocusTarget('name');
-      return true;
-    }
-    if (errors.email) {
-      setPendingFocusTarget('email');
-      return true;
-    }
-    if (errors.message) {
-      setPendingFocusTarget('message');
-      return true;
-    }
-    return false;
-  }
-
-  function clearErrorOnEdit(editedField: ContactFieldName) {
-    if (serverBanner.status !== 'idle') {
-      setServerBanner({ status: 'idle', feedback: '' });
-    }
-    if (fieldErrors[editedField]) {
-      setFieldErrors((prev) => {
-        if (!prev[editedField]) return prev;
-        return { ...prev, [editedField]: undefined };
-      });
+  function editField(field: ContactFieldName, value: string) {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setServerBanner(idleBanner);
+    if (serverFieldErrors[field]) {
+      setServerFieldErrors((current) => ({ ...current, [field]: undefined }));
     }
   }
 
@@ -164,27 +129,42 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || requestRef.current) return;
 
-    const snapshot = { name, email, message, website };
-
-    // Client-side validation using the exact same Zod contract as /api/contact
-    const localValidation = contactSchema.safeParse(snapshot);
-    if (!localValidation.success) {
-      const errors = extractContactFieldErrors(localValidation.error);
-      setFieldErrors(errors);
-      setServerBanner({ status: 'idle', feedback: '' });
-      queueFirstInvalidFieldFocus(errors);
+    const snapshot = draft;
+    setHasSubmitted(true);
+    setServerBanner(idleBanner);
+    const parsed = validation ?? contactSchema.safeParse(snapshot);
+    if (!parsed.success) {
+      const errors = extractContactFieldErrors(parsed.error);
+      const first = CONTACT_FIELD_ORDER.find((field) => errors[field] || serverFieldErrors[field]);
+      if (first) {
+        const fields = { name: nameRef, email: emailRef, message: messageRef };
+        fields[first].current?.focus();
+      }
       return;
     }
 
-    setFieldErrors({});
-    setServerBanner({ status: 'idle', feedback: '' });
+    const controller = new AbortController();
+    requestRef.current = controller;
+    leftForm.current = false;
+    function trackFocus(event: FocusEvent) {
+      if (
+        event.target instanceof Node &&
+        event.target !== document.body &&
+        !formRef.current?.contains(event.target)
+      ) {
+        leftForm.current = true;
+      }
+    }
+    document.addEventListener('focusin', trackFocus, { signal: controller.signal });
+    setServerFieldErrors({});
     setIsSubmitting(true);
 
     try {
       const res = await fetch('/api/contact', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(snapshot),
       });
@@ -196,17 +176,14 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
         data = null;
       }
 
+      if (controller.signal.aborted) return;
       if (!res.ok || !data || !data.ok) {
-        const nextFieldErrors =
-          data && !data.ok && data.fieldErrors ? data.fieldErrors : {};
-        const hasFieldErrors = Boolean(
-          nextFieldErrors.name || nextFieldErrors.email || nextFieldErrors.message
-        );
-
-        setFieldErrors(nextFieldErrors);
+        const nextFieldErrors = data && !data.ok && data.fieldErrors ? data.fieldErrors : {};
+        const first = CONTACT_FIELD_ORDER.find((field) => nextFieldErrors[field]);
+        setServerFieldErrors(nextFieldErrors);
         setServerBanner(
-          hasFieldErrors
-            ? { status: 'idle', feedback: '' }
+          first
+            ? idleBanner
             : {
                 status: 'error',
                 feedback:
@@ -215,9 +192,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
               }
         );
 
-        if (!queueFirstInvalidFieldFocus(nextFieldErrors)) {
-          setPendingFocusTarget('result');
-        }
+        setPendingFocusTarget(first ?? 'result');
         return;
       }
 
@@ -228,45 +203,41 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
           'Message sent! Thanks for reaching out — I usually reply within 1–2 business days.',
       });
 
-      // Only clear draft if it still matches the submitted snapshot
-      if (
-        draftRef.current.name === snapshot.name &&
-        draftRef.current.email === snapshot.email &&
-        draftRef.current.message === snapshot.message
-      ) {
-        setName('');
-        setEmail('');
-        setMessage('');
-        setWebsite('');
-      }
+      // An edit creates a new object, so a later draft cannot be erased.
+      setDraft((current) => (current === snapshot ? emptyDraft : current));
+      setHasSubmitted(false);
+      setPendingFocusTarget('result');
     } catch {
+      if (controller.signal.aborted) return;
       setServerBanner({
         status: 'error',
         feedback: `Network error while sending. Your draft is safe — please retry or email me directly at ${profile.email}.`,
       });
       setPendingFocusTarget('result');
     } finally {
-      setIsSubmitting(false);
+      document.removeEventListener('focusin', trackFocus);
+      requestRef.current = null;
+      if (!controller.signal.aborted) setIsSubmitting(false);
     }
   }
 
   return (
     <div className="space-y-8">
       {/* Direct Email Card — Copy button is rendered only after hydration so no-JS has no dead controls */}
-      <div className="flex flex-col justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3.5">
+      <div className="flex min-w-0 flex-col justify-between gap-4 @min-[40rem]/page:flex-wrap rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 compact:px-[5vw] @min-[40rem]/page:flex-row @min-[40rem]/page:items-center">
+        <div className="flex min-w-0 items-center gap-3.5 compact:flex-wrap">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent-glow)] text-[var(--accent-secondary)]">
             <Mail className="h-4 w-4" />
           </div>
-          <div>
+          <div className="min-w-max max-w-full compact:min-w-0">
             <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               Direct Email
             </p>
             <a
               href={`mailto:${profile.email}`}
-              className="select-all font-mono text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
+              className="select-all compact:[overflow-wrap:anywhere] font-mono text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
             >
-              {profile.email}
+              <EmailAddress />
             </a>
           </div>
         </div>
@@ -275,16 +246,16 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
           <button
             type="button"
             onClick={handleCopyEmail}
-            className="btn-tactile inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] px-4 py-2 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
+            className="btn-tactile inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] px-4 compact:px-[5vw] py-2 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
           >
             {copied ? (
               <>
-                <Check className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
+                <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-secondary)]" />
                 Copied!
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                <Copy className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                 Copy Email
               </>
             )}
@@ -292,9 +263,9 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
         ) : (
           <a
             href={`mailto:${profile.email}`}
-            className="btn-tactile inline-flex items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] px-4 py-2 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
+            className="btn-tactile inline-flex items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] px-4 compact:px-[5vw] py-2 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
           >
-            <Mail className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+            <Mail className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             Email Directly
           </a>
         )}
@@ -309,7 +280,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
         onSubmit={handleSubmit}
         aria-busy={isSubmitting}
         noValidate={hydrated}
-        className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 p-6 md:p-8"
+        className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 px-6 compact:px-[5vw] py-6 @min-[48rem]/page:p-8"
       >
         {/* Top result anchor so no-JS 303 redirects to #contact-result land directly on feedback */}
         <div
@@ -317,7 +288,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
           id="contact-result"
           tabIndex={-1}
           className={cn(
-            'scroll-mt-24 focus:outline-none',
+            'min-w-0 scroll-mt-24 [overflow-wrap:anywhere] focus:outline-none',
             displayStatus === 'success' || displayStatus === 'error' ? 'mb-5' : ''
           )}
         >
@@ -325,40 +296,40 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--border-accent)] bg-[var(--accent-glow)]/50 p-4 font-mono text-xs text-[var(--text-primary)]"
+              className="flex flex-wrap items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--border-accent)] bg-[var(--accent-glow)]/50 p-4 compact:px-[4vw] font-mono text-xs text-[var(--text-primary)]"
             >
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-secondary)]" />
-              <span>{displayFeedback}</span>
+              <span className="min-w-0 flex-1 compact:basis-[9rem]">{displayFeedback}</span>
             </div>
           ) : null}
 
           {displayStatus === 'error' ? (
             <div
               role="alert"
-              className="flex flex-col gap-3 rounded-[var(--radius-sm)] border border-[var(--border-danger)] bg-[var(--bg-danger)] p-4 font-mono text-xs text-[var(--text-danger)]"
+              className="flex flex-col gap-3 rounded-[var(--radius-sm)] border border-[var(--border-danger)] bg-[var(--bg-danger)] p-4 compact:px-[4vw] font-mono text-xs text-[var(--text-danger)]"
             >
-              <div className="flex min-w-0 items-start gap-2.5">
+              <div className="flex min-w-0 flex-wrap items-start gap-2.5">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span className="min-w-0 break-words leading-relaxed">{displayFeedback}</span>
+                <span className="min-w-0 flex-1 compact:basis-[9rem] leading-relaxed">{displayFeedback}</span>
               </div>
-              <div className="flex flex-wrap items-center gap-2 pl-6">
+              <div className="flex flex-wrap items-center gap-2 pl-6 compact:pl-0">
                 <a
                   href={`mailto:${profile.email}`}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-danger)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)]"
+                  className="inline-flex min-w-0 max-w-full items-center gap-1.5 compact:gap-[2vw] rounded-full border border-[var(--border-danger)] bg-[var(--bg-surface)] px-3 compact:px-[3vw] py-1.5 font-mono text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)]"
                 >
-                  <Mail className="h-3.5 w-3.5" />
+                  <Mail className="h-3.5 w-3.5 shrink-0" />
                   Email Directly
                 </a>
                 {hydrated ? (
                   <button
                     type="button"
                     onClick={handleCopyEmail}
-                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-danger)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)]"
+                    className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 compact:gap-[2vw] rounded-full border border-[var(--border-danger)] bg-[var(--bg-surface)] px-3 compact:px-[3vw] py-1.5 font-mono text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)]"
                   >
                     {copied ? (
-                      <Check className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-secondary)]" />
                     ) : (
-                      <Copy className="h-3.5 w-3.5" />
+                      <Copy className="h-3.5 w-3.5 shrink-0" />
                     )}
                     {copied ? 'Copied!' : 'Copy Email'}
                   </button>
@@ -368,20 +339,20 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
           ) : null}
         </div>
 
-        <fieldset disabled={isSubmitting} className="space-y-5 disabled:opacity-80">
+        <fieldset disabled={isSubmitting} className="min-w-0 space-y-5 disabled:opacity-80">
           {/* Honeypot hidden field */}
           <input
             type="text"
             name="website"
             value={website}
-            onChange={(e) => setWebsite(e.target.value)}
+            onChange={(e) => setDraft({ ...draft, website: e.target.value })}
             tabIndex={-1}
             autoComplete="off"
             className="hidden"
             aria-hidden="true"
           />
 
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 @min-[40rem]/page:grid-cols-2">
             <div className="space-y-2">
               <label
                 htmlFor="contact-name"
@@ -399,10 +370,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
                 maxLength={CONTACT_LIMITS.nameMax}
                 autoComplete="name"
                 value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  clearErrorOnEdit('name');
-                }}
+                onChange={(e) => editField('name', e.target.value)}
                 aria-invalid={Boolean(fieldErrors.name)}
                 aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
                 placeholder="Jane Doe / Recruiting Team"
@@ -414,10 +382,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
                 )}
               />
               {fieldErrors.name ? (
-                <p
-                  id="contact-name-error"
-                  className="font-mono text-xs text-[var(--text-danger)]"
-                >
+                <p id="contact-name-error" className="font-mono text-xs text-[var(--text-danger)]">
                   {fieldErrors.name}
                 </p>
               ) : null}
@@ -439,10 +404,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
                 maxLength={CONTACT_LIMITS.emailMax}
                 autoComplete="email"
                 value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  clearErrorOnEdit('email');
-                }}
+                onChange={(e) => editField('email', e.target.value)}
                 aria-invalid={Boolean(fieldErrors.email)}
                 aria-describedby={fieldErrors.email ? 'contact-email-error' : undefined}
                 placeholder="jane@company.com"
@@ -454,10 +416,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
                 )}
               />
               {fieldErrors.email ? (
-                <p
-                  id="contact-email-error"
-                  className="font-mono text-xs text-[var(--text-danger)]"
-                >
+                <p id="contact-email-error" className="font-mono text-xs text-[var(--text-danger)]">
                   {fieldErrors.email}
                 </p>
               ) : null}
@@ -465,7 +424,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="contact-message"
                 className="block font-mono text-xs uppercase tracking-wider text-[var(--text-secondary)]"
@@ -488,10 +447,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
               maxLength={CONTACT_LIMITS.messageMax}
               rows={5}
               value={message}
-              onChange={(e) => {
-                setMessage(e.target.value);
-                clearErrorOnEdit('message');
-              }}
+              onChange={(e) => editField('message', e.target.value)}
               aria-invalid={Boolean(fieldErrors.message)}
               aria-describedby={fieldErrors.message ? 'contact-message-error' : undefined}
               placeholder="Tell me about the role, team, or technical problem you're working on..."
@@ -503,10 +459,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
               )}
             />
             {fieldErrors.message ? (
-              <p
-                id="contact-message-error"
-                className="font-mono text-xs text-[var(--text-danger)]"
-              >
+              <p id="contact-message-error" className="font-mono text-xs text-[var(--text-danger)]">
                 {fieldErrors.message}
               </p>
             ) : null}
@@ -520,7 +473,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="btn-tactile inline-flex cursor-pointer items-center gap-2 rounded-full bg-[var(--accent-primary)] px-6 py-3 font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent-primary-fg)] disabled:cursor-not-allowed disabled:opacity-60"
+              className="btn-tactile inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full bg-[var(--accent-primary)] px-6 compact:px-[5vw] py-3 font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent-primary-fg)] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSubmitting ? (
                 <>
@@ -529,7 +482,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
                 </>
               ) : (
                 <>
-                  <Send className="h-3.5 w-3.5" />
+                  <Send className="h-3.5 w-3.5 shrink-0" />
                   Send Message
                 </>
               )}

@@ -413,7 +413,7 @@ function ZoomResetButton({
       onClick={reset}
       aria-label={name}
       title={name}
-      className="min-w-[46px] cursor-pointer rounded-full px-1.5 py-1 text-center text-[10.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
+      className="min-w-[46px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-1.5 compact:px-[2vw] py-1 text-center text-[10.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
     >
       {label}
     </button>
@@ -614,7 +614,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
       zoom,
     }: DiagramCamera
   ) => (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3.5 py-2 sm:px-4 [@media(max-height:500px)]:py-1.5">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3.5 compact:px-[4.5vw] py-2 sm:px-4 [@media(max-height:500px)]:py-1.5">
       {/* Left: View tabs or view label */}
       <div className="flex flex-wrap items-center gap-2">
         {config.views.length > 1 ? (
@@ -644,7 +644,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
                   onClick={() => handleSwitchView(idx)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx, fullscreen)}
                   className={cn(
-                    'cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-medium transition-colors',
+                    'cursor-pointer rounded-full px-3 py-1 compact:px-[2.5vw] compact:text-balance font-mono text-[11px] font-medium transition-colors',
                     active
                       ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -669,7 +669,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
       </div>
 
       {/* Right: Diagram/Steps toggle + Zoom + Fullscreen controls */}
-      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 font-mono text-[11px]">
         {/* Display mode toggle: Diagram vs Steps */}
         <div
           role="group"
@@ -681,7 +681,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             aria-pressed={displayMode === 'diagram'}
             onClick={() => (selectedNodeId ? reveal() : setDisplayMode('diagram'))}
             className={cn(
-              'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors sm:h-6',
+              'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 compact:px-[3vw] text-[11px] font-medium transition-colors sm:h-6',
               displayMode === 'diagram'
                 ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -695,7 +695,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             aria-pressed={displayMode === 'steps'}
             onClick={() => setDisplayMode('steps')}
             className={cn(
-              'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors sm:h-6',
+              'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 compact:px-[3vw] text-[11px] font-medium transition-colors sm:h-6',
               displayMode === 'steps'
                 ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -707,7 +707,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
         </div>
 
         {displayMode === 'diagram' ? (
-          <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+          <div className="inline-flex min-w-0 max-w-full items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
             <button
               type="button"
               onClick={() => zoom(-ZOOM_STEP)}

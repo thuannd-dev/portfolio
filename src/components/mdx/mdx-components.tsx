@@ -23,7 +23,7 @@ export function Callout({ type = 'note', title, children }: CalloutProps) {
           : 'border-[var(--border-strong)] bg-[var(--bg-surface)]'
       )}
     >
-      <div className="mb-2 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-secondary)]">
+      <div className="mb-2 flex items-center gap-2 compact:[overflow-wrap:anywhere] font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-secondary)]">
         <Icon className="h-4 w-4" />
         {title ?? (type === 'tip' ? 'Engineering Tip' : 'Note')}
       </div>

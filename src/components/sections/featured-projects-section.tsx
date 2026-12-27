@@ -46,13 +46,13 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
           return (
             <article
               key={project.slug}
-              className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-12"
+              className="grid grid-cols-1 items-center gap-6 @min-[64rem]/page:grid-cols-12 @min-[64rem]/page:gap-12"
             >
               {/* 2.5D Interactive Preview Column */}
               <div
                 className={cn(
-                  'lg:col-span-7',
-                  isAlternate ? 'lg:order-1' : 'lg:order-2'
+                  '@min-[64rem]/page:col-span-7',
+                  isAlternate ? '@min-[64rem]/page:order-1' : '@min-[64rem]/page:order-2'
                 )}
               >
                 <Link
@@ -77,8 +77,8 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
               {/* Project Details Column */}
               <div
                 className={cn(
-                  'flex flex-col lg:col-span-5',
-                  isAlternate ? 'lg:order-2' : 'lg:order-1'
+                  'flex flex-col @min-[64rem]/page:col-span-5',
+                  isAlternate ? '@min-[64rem]/page:order-2' : '@min-[64rem]/page:order-1'
                 )}
               >
                 <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-[var(--text-muted)]">

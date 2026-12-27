@@ -13,6 +13,9 @@ const HeroSphereCanvas = dynamic(
   { ssr: false }
 );
 
+const disciplineLayout =
+  'col-start-1 row-start-1 min-w-0 max-w-full whitespace-normal break-words px-2.5 compact:px-[3vw] py-0.5 sm:px-3.5';
+
 export function HeroSection() {
   const [disciplineIdx, setDisciplineIdx] = useState(0);
   const prefersReducedMotion = useReducedMotion();
@@ -59,20 +62,20 @@ export function HeroSection() {
             />
           </span>
 
-          <span className="mt-2.5 flex min-w-0 max-w-full flex-nowrap items-start gap-x-2 sm:gap-x-3.5">
+          <span className="mt-2.5 flex min-w-0 max-w-full flex-nowrap items-start gap-x-2 compact:gap-x-[2vw] sm:gap-x-3.5">
             <span
               aria-hidden="true"
               className="shrink-0 py-0.5 font-mono font-normal text-[var(--accent-primary)]"
             >
               +
             </span>
-            <span className="relative inline-grid min-w-0 max-w-full items-start">
+            <span className="relative inline-grid min-w-0 max-w-full grid-cols-1 items-start">
               {/* Invisible sizers reserve the exact tallest discipline height (0px CLS) using matching wrap rules */}
               {profile.disciplines.map((item) => (
                 <span
                   key={`sizer-${item}`}
                   aria-hidden="true"
-                  className="invisible pointer-events-none col-start-1 row-start-1 max-w-full select-none break-words whitespace-normal px-2.5 py-0.5 sm:whitespace-nowrap sm:px-3.5"
+                  className={`${disciplineLayout} invisible pointer-events-none select-none`}
                 >
                   {item}
                 </span>
@@ -85,7 +88,7 @@ export function HeroSection() {
                   animate={{ y: '0%', opacity: 1 }}
                   exit={prefersReducedMotion ? undefined : { y: '-45%', opacity: 0 }}
                   transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                  className="col-start-1 row-start-1 w-fit max-w-full justify-self-start break-words whitespace-normal rounded-lg bg-[var(--accent-highlight-bg)] px-2.5 py-0.5 text-[var(--accent-highlight-fg)] sm:whitespace-nowrap sm:px-3.5"
+                  className={`${disciplineLayout} w-fit justify-self-start rounded-lg bg-[var(--accent-highlight-bg)] text-[var(--accent-highlight-fg)]`}
                 >
                   {profile.disciplines[disciplineIdx]}
                 </motion.span>
@@ -146,7 +149,7 @@ export function HeroSection() {
           {profile.location}
         </span>
 
-        <div className="flex items-center gap-4 font-mono text-xs text-[var(--text-muted)] lg:hidden">
+        <div className="flex flex-wrap items-center gap-4 font-mono text-xs text-[var(--text-muted)] lg:hidden">
           {profile.socials
             .filter((s) => s.icon === 'github' || s.icon === 'linkedin')
             .map((social) => {

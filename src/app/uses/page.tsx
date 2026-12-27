@@ -34,7 +34,7 @@ export default function UsesPage() {
                 <span className="font-mono text-sm font-bold text-[var(--accent-primary)]">
                   {category.index}
                 </span>
-                <h2 className="font-display text-2xl font-bold text-[var(--text-primary)]">
+                <h2 className="min-w-0 font-display text-2xl font-bold text-[var(--text-primary)]">
                   {category.title}
                 </h2>
               </div>

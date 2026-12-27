@@ -147,7 +147,7 @@ export function VerticalSidebar() {
         >
           <Monogram
             label={profile.monogram}
-            className="h-8 w-8 [@media(min-height:840px)]:h-11 [@media(min-height:840px)]:w-11"
+            className="h-8 w-8 [@media(min-height:840px)]:h-[min(2.75rem,76px)] [@media(min-height:840px)]:w-[min(2.75rem,76px)]"
           />
         </Link>
 
@@ -275,7 +275,7 @@ export function VerticalSidebar() {
           >
             <div className="flex min-h-full flex-col justify-between gap-5 px-6 py-5 [@media(max-height:520px)]:gap-3 [@media(max-height:520px)]:py-3">
               <div>
-                <div className="mb-3 flex items-center justify-between [@media(max-height:520px)]:mb-2">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-y-2 [@media(max-height:520px)]:mb-2">
                   <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--text-muted)]">
                     Navigation
                   </span>
@@ -312,7 +312,7 @@ export function VerticalSidebar() {
                             : 'text-[var(--text-primary)] hover:text-[var(--accent-primary)]'
                         )}
                       >
-                        <span>{item.label}</span>
+                        <span className="min-w-0 break-words">{item.label}</span>
                         <span className="font-mono text-xs text-[var(--text-muted)]">
                           0{idx + 1}
                         </span>
@@ -332,7 +332,7 @@ export function VerticalSidebar() {
                   <FileText className="h-4 w-4" />
                   Download Resume (PDF)
                 </a>
-                <div className="flex items-center justify-center gap-6 pt-1 [@media(max-height:520px)]:pt-0">
+                <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-1 [@media(max-height:520px)]:pt-0">
                   {profile.socials.map((social) => (
                     <a
                       key={social.label}

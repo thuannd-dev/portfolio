@@ -24,10 +24,10 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
   const initialCode = typeof params.code === 'string' ? params.code : undefined;
 
   return (
-    <div className="mx-auto max-w-[var(--container-max)] px-6 py-20 md:px-12 md:py-28">
-      <div className="grid grid-cols-1 gap-14 lg:grid-cols-12">
+    <div className="mx-auto max-w-[var(--container-max)] px-6 compact:px-[7.5vw] py-20 md:px-12 md:py-28">
+      <div className="grid grid-cols-1 gap-14 @min-[64rem]/page:grid-cols-12">
         {/* Left Context Column */}
-        <div className="space-y-6 lg:col-span-5">
+        <div className="space-y-6 @min-[64rem]/page:col-span-5">
           <NotchedDivider index="04" label="Say Hello" />
 
           <h1 className="font-display text-4xl font-bold text-[var(--text-primary)] sm:text-5xl">
@@ -107,7 +107,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
         </div>
 
         {/* Right Form Column */}
-        <div className="lg:col-span-7">
+        <div className="@min-[64rem]/page:col-span-7">
           <ContactForm initialStatus={initialStatus} initialCode={initialCode} />
         </div>
       </div>

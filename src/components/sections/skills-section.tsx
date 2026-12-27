@@ -38,10 +38,10 @@ export function SkillsSection() {
               />
 
               <div className="flex items-start gap-4 md:col-span-5 md:gap-5">
-                <span className="font-mono text-lg font-bold text-[var(--text-muted)] transition-colors group-hover:text-[var(--accent-primary)] sm:text-xl">
+                <span className="shrink-0 whitespace-nowrap font-mono text-lg font-bold text-[var(--text-muted)] transition-colors group-hover:text-[var(--accent-primary)] sm:text-xl">
                   {group.index}
                 </span>
-                <div>
+                <div className="min-w-0">
                   <h3 className="font-display text-lg font-bold text-[var(--text-primary)] sm:text-2xl">
                     {group.category}
                   </h3>

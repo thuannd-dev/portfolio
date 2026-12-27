@@ -7,6 +7,14 @@
   --font-mono: var(--font-jetbrains-mono);
 }
 
+/* A default 320px viewport has 20rem of space. Container queries use the
+   actual root font size, including text-only scaling. */
+@custom-variant compact {
+  @container page (width < 20rem) {
+    @slot;
+  }
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -22,6 +30,15 @@
     color: var(--text-primary);
     overflow-x: hidden;
     transition: background-color 280ms var(--ease-out-expo), color 280ms var(--ease-out-expo);
+  }
+
+  #app-shell-root {
+    container: page / inline-size;
+  }
+
+  /* Allow long words in copy to break without changing flex item sizing. */
+  main :where(h1, h2, h3, h4, p, li, blockquote) {
+    overflow-wrap: break-word;
   }
 
   h1, h2, h3, h4 {

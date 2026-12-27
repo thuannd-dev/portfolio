@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
-const IDEMPOTENCY_BUCKET_MS = 120_000; // 2-minute dedupe window for Resend retries
+const IDEMPOTENCY_BUCKET_MS = 120_000; // Fixed buckets, not a rolling retry window
 
 export interface ContactDeliveryMessage {
   name: string;
@@ -74,13 +74,32 @@ export function buildResendIdempotencyKey(
     .slice(0, 48);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isResendReceipt(value: unknown): value is { id: string } {
+  return isRecord(value) && typeof value.id === 'string' && value.id.trim().length > 0;
+}
+
+function isWeb3FormsReceipt(value: unknown): value is { success: true } {
+  return isRecord(value) && value.success === true;
+}
+
+function providerErrorName(body: unknown): string {
+  const name = isRecord(body) ? body.name : undefined;
+  return typeof name === 'string' && /^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/.test(name)
+    ? name
+    : 'missing_id';
+}
+
 /**
  * Safely parses a JSON provider response while preserving AbortError/TimeoutError
  * thrown while reading the response body so timeouts are never misclassified as 502.
  */
-async function readJsonBodyOrNull<T>(response: Response): Promise<T | null> {
+async function readJsonBodyOrNull(response: Response): Promise<unknown> {
   try {
-    return (await response.json()) as T;
+    return await response.json();
   } catch (err) {
     if (isAbortOrTimeoutError(err)) {
       throw err;
@@ -119,9 +138,9 @@ export async function dispatchContactProvider(
         }),
       });
 
-      const body = await readJsonBodyOrNull<{ id?: string; name?: string }>(response);
+      const body = await readJsonBodyOrNull(response);
 
-      if (!response.ok || !body?.id) {
+      if (!response.ok || !isResendReceipt(body)) {
         return {
           ok: false,
           provider: 'resend',
@@ -131,7 +150,7 @@ export async function dispatchContactProvider(
           logDetail: {
             provider: 'resend',
             status: response.status,
-            errorName: body?.name ?? 'missing_id',
+            errorName: providerErrorName(body),
           },
         };
       }
@@ -179,9 +198,9 @@ export async function dispatchContactProvider(
         }),
       });
 
-      const body = await readJsonBodyOrNull<{ success?: boolean }>(response);
+      const body = await readJsonBodyOrNull(response);
 
-      if (!response.ok || body?.success !== true) {
+      if (!response.ok || !isWeb3FormsReceipt(body)) {
         return {
           ok: false,
           provider: 'web3forms',

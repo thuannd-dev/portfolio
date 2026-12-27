@@ -218,3 +218,105 @@ describe('Contact provider timeout/error classification, banner derivation & UTC
     assert.equal(formatCalendarDate('2026-07-18', 'short'), 'Jul 18, 2026');
   });
 });
+
+describe('Provider receipts and delivery boundaries', () => {
+  const config = {
+    toEmail: 'owner@example.com',
+    fromEmail: 'sender@example.com',
+    fallbackEmail: 'owner@example.com',
+    web3FormsKey: 'mock-alternative',
+  };
+
+  for (const provider of ['resend', 'web3forms']) {
+    const resend = provider === 'resend';
+    const valid = resend ? { id: ' opaque id ' } : { success: true };
+    const invalid = resend
+      ? ['', '   ', null, 42, true, {}, [], ['id']].map((id) => ({ id }))
+      : [false, 'true', null, 1, [], {}].map((success) => ({ success }));
+
+    async function sendOnce(reply) {
+      const urls = [];
+      const result = await dispatchContactProvider(SAMPLE_PAYLOAD, {
+        ...config,
+        resendKey: resend ? 'mock-primary' : undefined,
+        fetchImpl: async (url) => {
+          urls.push(url);
+          return reply();
+        },
+      });
+      assert.deepEqual(urls, [
+        resend ? 'https://api.resend.com/emails' : 'https://api.web3forms.com/submit',
+      ]);
+      assert.equal(result.provider, provider);
+      return result;
+    }
+
+    for (const value of [null, {}, [valid], 'ok', ...invalid]) {
+      it(provider + ' rejects HTTP 200 with ' + JSON.stringify(value), async () => {
+        const result = await sendOnce(() => Response.json(value));
+        assert.equal(result.status, 502);
+        assert.equal(result.code, 'PROVIDER_ERROR');
+      });
+    }
+
+    it(provider + ' requires both a successful HTTP status and a valid receipt', async () => {
+      assert.equal((await sendOnce(() => Response.json(valid, { status: 201 }))).ok, true);
+      assert.equal((await sendOnce(() => Response.json(valid, { status: 429 }))).status, 502);
+      assert.equal((await sendOnce(() => new Response('{'))).status, 502);
+      assert.equal(
+        (
+          await sendOnce(() => {
+            throw new TypeError('offline');
+          })
+        ).logDetail.reason,
+        'transport_failure'
+      );
+    });
+
+    it(provider + ' never retries or falls back after an ambiguous timeout', async () => {
+      const early = await sendOnce(() => {
+        throw makeAbortError();
+      });
+      const late = await sendOnce(() => ({
+        ok: true,
+        json: async () => {
+          throw makeAbortError('AbortError');
+        },
+      }));
+      for (const result of [early, late]) {
+        assert.equal(result.status, 504);
+        assert.equal(result.code, 'PROVIDER_TIMEOUT');
+      }
+    });
+  }
+
+  it('does not pass provider objects or personal data into log details', async () => {
+    for (const name of [SAMPLE_PAYLOAD, SAMPLE_PAYLOAD.message, SAMPLE_PAYLOAD.email]) {
+      const result = await dispatchContactProvider(SAMPLE_PAYLOAD, {
+        ...config,
+        resendKey: 'mock-primary',
+        fetchImpl: async () => Response.json({ name, body: SAMPLE_PAYLOAD }, { status: 400 }),
+      });
+      assert.equal(result.logDetail.errorName, 'missing_id');
+    }
+  });
+
+  it('sends the same Resend key within a fixed 120 second bucket and rotates at the boundary', async () => {
+    const keys = [];
+    for (const nowMs of [0, 119999, 120000]) {
+      await dispatchContactProvider(SAMPLE_PAYLOAD, {
+        ...config,
+        resendKey: 'mock-primary',
+        nowMs,
+        fetchImpl: async (_url, init) => {
+          keys.push(new Headers(init.headers).get('Idempotency-Key'));
+          return Response.json({ id: 'confirmed' });
+        },
+      });
+    }
+    assert.equal(keys.length, 3);
+    assert.ok(keys[0]);
+    assert.equal(keys[0], keys[1]);
+    assert.notEqual(keys[1], keys[2]);
+  });
+});

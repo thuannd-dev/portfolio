@@ -33,7 +33,7 @@ export function ExperienceSection() {
       aria-labelledby="experience-heading"
       className="mx-auto max-w-[var(--container-max)] scroll-mt-20 border-t border-[var(--border-subtle)] px-6 py-10 md:px-12 md:py-24"
     >
-      <div className="mb-8 flex flex-col justify-between gap-4 md:mb-12 md:flex-row md:items-end">
+      <div className="mb-8 flex flex-col justify-between gap-4 md:mb-12 @min-[48rem]/page:flex-row @min-[48rem]/page:items-end">
         <div className="space-y-3">
           <NotchedDivider index="02" label="Background" />
           <h2
@@ -111,7 +111,7 @@ export function ExperienceSection() {
               <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-4 transition-colors duration-200 hover:border-[var(--border-accent)] md:p-7">
                 <div className="flex flex-col justify-between gap-1.5 sm:flex-row sm:items-center">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-secondary)]">
+                    <span className="min-w-0 break-words font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-secondary)]">
                       {entry.period}
                     </span>
                     <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
@@ -144,7 +144,7 @@ export function ExperienceSection() {
                         aria-hidden="true"
                         className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]"
                       />
-                      <span>{point}</span>
+                      <span className="min-w-0">{point}</span>
                     </li>
                   ))}
                 </ul>
@@ -179,12 +179,12 @@ export function ExperienceSection() {
 
       {/* Certifications Strip */}
       <div className="mt-10 border-t border-[var(--border-subtle)] pt-8 md:mt-14 md:pt-10">
-        <div className="mb-5 flex items-center gap-2 font-mono text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">
+        <div className="mb-5 flex items-center gap-2 compact:[overflow-wrap:anywhere] font-mono text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">
           <BadgeCheck className="h-4 w-4 text-[var(--accent-secondary)]" />
           Certifications &amp; Language
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3 md:gap-4">
+        <div className="grid grid-cols-1 gap-3.5 @min-[48rem]/page:grid-cols-3 @min-[48rem]/page:gap-4">
           {certifications.map((cert) => (
             <div
               key={cert.id}

@@ -7,7 +7,11 @@ import { useInView } from 'framer-motion';
 import { ArrowRight, Check, Copy, FileText, Mail, Terminal } from 'lucide-react';
 import { DecoderText } from '@/components/ui/decoder-text';
 import { NotchedDivider } from '@/components/ui/notched-divider';
+import { EmailAddress } from '@/components/ui/email-address';
 import { profile } from '@/data/profile';
+
+const emailActionClass =
+  'btn-tactile inline-flex min-w-0 max-w-full items-center gap-2 compact:gap-[2.5vw] rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 compact:px-[4.5vw] py-3 text-left font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)] sm:py-3.5';
 
 export function AboutSection() {
   const [copied, setCopied] = useState(false);
@@ -35,12 +39,12 @@ export function AboutSection() {
       aria-labelledby="about-heading"
       className="scroll-mt-20 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/30"
     >
-      <div className="mx-auto max-w-[var(--container-max)] px-6 py-10 md:px-12 md:py-24">
+      <div className="mx-auto max-w-[var(--container-max)] px-6 compact:px-[7.5vw] py-10 md:px-12 md:py-24">
         <NotchedDivider index="04" label="About & Contact" className="mb-8 md:mb-12" />
 
-        <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12 lg:gap-14">
+        <div className="grid grid-cols-1 items-start gap-7 @min-[64rem]/page:grid-cols-12 @min-[64rem]/page:gap-14">
           {/* Narrative Column */}
-          <div className="space-y-4 lg:col-span-7">
+          <div className="space-y-4 @min-[64rem]/page:col-span-7">
             <h2
               ref={headingRef}
               id="about-heading"
@@ -95,7 +99,7 @@ export function AboutSection() {
           </div>
 
           {/* Editorial Portrait Column */}
-          <div className="mx-auto w-full max-w-[300px] sm:max-w-[340px] lg:col-span-5 lg:max-w-none">
+          <div className="mx-auto w-full max-w-[300px] sm:max-w-[340px] @min-[64rem]/page:col-span-5 @min-[64rem]/page:max-w-none">
             <div className="relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2.5 shadow-[var(--shadow-card)] sm:p-3">
               <div className="relative aspect-[3/4] w-full overflow-hidden rounded-[calc(var(--radius-lg)-6px)] bg-[#141813] ring-1 ring-inset ring-white/10">
                 <Image
@@ -119,8 +123,8 @@ export function AboutSection() {
         </div>
 
         {/* High-Contrast Contact CTA Banner */}
-        <div className="mt-9 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] p-5 md:mt-16 md:p-10">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+        <div className="mt-9 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] p-5 compact:px-[5vw] md:mt-16 md:p-10">
+          <div className="flex flex-col justify-between gap-6 @min-[64rem]/page:flex-row @min-[64rem]/page:items-center">
             <div className="max-w-xl space-y-2.5">
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-[var(--accent-secondary)]">
                 {profile.availability.active
@@ -138,10 +142,10 @@ export function AboutSection() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
               <Link
                 href="/contact"
-                className="btn-tactile group inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-6 py-3 font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent-primary-fg)] sm:py-3.5"
+                className="btn-tactile group inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-6 compact:px-[5vw] py-3 font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent-primary-fg)] sm:py-3.5"
               >
                 Send a Message
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -151,27 +155,29 @@ export function AboutSection() {
                 <button
                   type="button"
                   onClick={handleCopyEmail}
-                  className="btn-tactile inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-3 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)] sm:py-3.5"
+                  className={`${emailActionClass} cursor-pointer`}
                 >
                   {copied ? (
-                    <>
-                      <Check className="h-4 w-4 text-[var(--accent-secondary)]" />
-                      Copied Email!
-                    </>
+                    <Check className="h-4 w-4 shrink-0 text-[var(--accent-secondary)]" />
                   ) : (
-                    <>
-                      <Copy className="h-4 w-4 text-[var(--text-muted)]" />
-                      {profile.email}
-                    </>
+                    <Copy className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                   )}
+                  <span className="grid min-w-0 items-center [overflow-wrap:anywhere]">
+                    <span
+                      className="col-start-1 row-start-1 aria-hidden:invisible"
+                      aria-hidden={copied}
+                    >
+                      <EmailAddress />
+                    </span>
+                    {copied && <span className="col-start-1 row-start-1">Copied Email!</span>}
+                  </span>
                 </button>
               ) : (
-                <a
-                  href={`mailto:${profile.email}`}
-                  className="btn-tactile inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-3 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)] sm:py-3.5"
-                >
-                  <Mail className="h-4 w-4 text-[var(--text-muted)]" />
-                  {profile.email}
+                <a href={`mailto:${profile.email}`} className={emailActionClass}>
+                  <Mail className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <EmailAddress />
+                  </span>
                 </a>
               )}
             </div>

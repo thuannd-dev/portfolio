@@ -186,7 +186,7 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
             href={`/projects/${nextProject.slug}`}
             className="group mt-3 flex items-center justify-between rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 transition-colors hover:border-[var(--accent-primary)] md:p-8"
           >
-            <div>
+            <div className="min-w-0">
               <span className="font-mono text-xs text-[var(--accent-secondary)]">
                 {nextProject.category}
               </span>
