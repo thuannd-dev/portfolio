@@ -349,11 +349,12 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     await expect(page.locator('#contact-email')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.locator('#contact-email')).toBeFocused();
 
-    // 2. ?status=sent query is cleaned after hydration and stale banner clears when user edits a field
+    // 2. ?status=sent&utm_source=linkedin cleans only contact params & hash while keeping unrelated query params
     await page.unroute('**/api/contact');
-    await page.goto('/contact?status=sent');
+    await page.goto('/contact?status=sent&utm_source=linkedin#contact-result');
     await expect(page.getByRole('status')).toBeVisible();
-    await expect.poll(() => new URL(page.url()).search).toBe('');
+    await expect.poll(() => new URL(page.url()).search).toBe('?utm_source=linkedin');
+    await expect.poll(() => new URL(page.url()).hash).toBe('');
 
     await page.fill('#contact-name', 'Starting a new message');
     await expect(page.getByRole('status')).toHaveCount(0);
@@ -560,5 +561,123 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
 
       await context.close();
     }
+  });
+
+  test('13. /articles renders identical UTC calendar dates with zero hydration errors across UTC, Asia/Ho_Chi_Minh, and America/Los_Angeles', async ({
+    browser,
+  }) => {
+    const expectedListDates = {
+      '/articles/react-agent-and-mcp-tool-engine': 'Oct 15, 2026',
+      '/articles/hybrid-graphrag-qdrant-neo4j': 'Sep 10, 2026',
+      '/articles/concurrency-and-idempotency-in-dotnet-ecommerce': 'Jul 18, 2026',
+    };
+
+    for (const tz of ['UTC', 'Asia/Ho_Chi_Minh', 'America/Los_Angeles']) {
+      const context = await browser.newContext({
+        timezoneId: tz,
+        viewport: { width: 1366, height: 800 },
+      });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (err) => errors.push(err.message));
+      page.on('console', (msg) => {
+        if (msg.type() === 'error') errors.push(msg.text());
+      });
+
+      // Direct load on /articles
+      await page.goto('/articles', { waitUntil: 'networkidle' });
+      for (const [href, expectedDate] of Object.entries(expectedListDates)) {
+        const timeEl = page.locator(`main a[href="${href}"] time`).first();
+        await expect(timeEl, `[${tz}] direct /articles date for ${href}`).toHaveText(expectedDate);
+      }
+
+      // Client navigation from / -> /articles -> detail page parity
+      await page.goto('/', { waitUntil: 'networkidle' });
+      await page
+        .getByRole('navigation', { name: 'Site sections' })
+        .getByRole('link', { name: 'Articles' })
+        .click();
+      await page.waitForURL(/\/articles$/);
+      await expect(
+        page.locator('main a[href="/articles/react-agent-and-mcp-tool-engine"] time').first()
+      ).toHaveText('Oct 15, 2026');
+
+      await page.locator('main a[href="/articles/react-agent-and-mcp-tool-engine"]').click();
+      await page.waitForURL(/\/articles\/react-agent-and-mcp-tool-engine$/);
+      await expect(page.locator('article header time').first()).toHaveText('October 15, 2026');
+
+      expect(errors, `[${tz}] unexpected page/hydration errors`).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('14. Contact validation updates banner as fields are fixed, passes axe WCAG AA in Dark/Light error states, and submits 2,000-char Vietnamese multipart without JS', async ({
+    browser,
+  }) => {
+    for (const theme of ['dark', 'light'] as const) {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await page.addInitScript((t) => window.localStorage.setItem('theme', t), theme);
+
+      await page.goto('/contact', { waitUntil: 'networkidle' });
+      await page.waitForFunction(
+        (t) => document.documentElement.classList.contains(t),
+        theme,
+        { timeout: 5000 }
+      );
+
+      // Submit empty form -> verify error banner + 0 axe WCAG 2.1 AA contrast violations
+      await page.click('button[type="submit"]');
+      const alert = page.locator('#contact-result [role="alert"]');
+      await expect(alert).toBeVisible();
+      await expect(alert).toContainText(/Please enter your name/i);
+
+      const audit = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(
+        audit.violations,
+        `[${theme}] post-validation /contact axe violations`
+      ).toEqual([]);
+
+      // Fixing Name immediately updates banner to Email (never stays stuck on Name)
+      await page.fill('#contact-name', 'Sample Name');
+      await expect(alert).not.toContainText(/Please enter your name/i);
+      await expect(alert).toContainText(/Please enter a valid email address/i);
+
+      // Fixing Email immediately updates banner to Message
+      await page.fill('#contact-email', 'sample@company.com');
+      await expect(alert).toContainText(/Please enter a short message/i);
+
+      // Fixing Message clears error banner completely
+      await page.fill('#contact-message', 'Testing live banner derivation across all fields.');
+      await expect(alert).toHaveCount(0);
+
+      await context.close();
+    }
+
+    // No-JS 2,000-char Vietnamese 'ậ' submission via multipart/form-data + no dead Copy button
+    const noJsCtx = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 390, height: 844 },
+    });
+    const noJsPage = await noJsCtx.newPage();
+    await noJsPage.goto('/contact');
+    await expect(noJsPage.locator('button', { hasText: /Copy Email/i })).toHaveCount(0);
+    await expect(noJsPage.locator('form[action="/api/contact"]')).toHaveAttribute(
+      'enctype',
+      'multipart/form-data'
+    );
+
+    await noJsPage.fill('#contact-name', 'Nguyễn Văn A');
+    await noJsPage.fill('#contact-email', 'recruiter@company.vn');
+    await noJsPage.fill('#contact-message', 'ậ'.repeat(2000));
+
+    await Promise.all([
+      noJsPage.waitForURL(/\/contact\?status=error&code=MAIL_NOT_CONFIGURED#contact-result$/),
+      noJsPage.click('button[type="submit"]'),
+    ]);
+    await expect(noJsPage.locator('#contact-result [role="alert"]')).toBeVisible();
+    await noJsCtx.close();
   });
 });

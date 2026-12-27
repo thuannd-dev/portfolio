@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Calendar, Clock, Search } from 'lucide-react';
 import type { ArticleFrontmatter } from '@/lib/mdx';
+import { formatCalendarDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
 
 export function ArticlesList({ articles }: { articles: ArticleFrontmatter[] }) {
@@ -90,11 +91,9 @@ export function ArticlesList({ articles }: { articles: ArticleFrontmatter[] }) {
                   <div className="flex flex-wrap items-center gap-4 font-mono text-xs text-[var(--text-muted)]">
                     <span className="inline-flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5" />
-                      {new Date(article.publishedAt).toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
+                      <time dateTime={article.publishedAt}>
+                        {formatCalendarDate(article.publishedAt, 'short')}
+                      </time>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5" />

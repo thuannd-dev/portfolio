@@ -7,17 +7,8 @@ import { StickyToc } from '@/components/mdx/sticky-toc';
 import { mdxComponents } from '@/components/mdx/mdx-components';
 import { JsonLd } from '@/components/seo/json-ld';
 import { compileMdxContent, getAllArticles, getArticleBySlug } from '@/lib/mdx';
+import { formatCalendarDate } from '@/lib/date';
 import { buildArticleJsonLd, buildPageMetadata } from '@/lib/seo';
-
-function formatIsoDate(isoDate: string): string {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-}
 
 interface ArticleDetailProps {
   params: Promise<{ slug: string }>;
@@ -87,7 +78,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5" />
             <time dateTime={article.meta.publishedAt}>
-              {formatIsoDate(article.meta.publishedAt)}
+              {formatCalendarDate(article.meta.publishedAt, 'long')}
             </time>
           </span>
           {article.meta.updatedAt && article.meta.updatedAt !== article.meta.publishedAt ? (
@@ -96,7 +87,7 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
               <span>
                 Updated{' '}
                 <time dateTime={article.meta.updatedAt}>
-                  {formatIsoDate(article.meta.updatedAt)}
+                  {formatCalendarDate(article.meta.updatedAt, 'long')}
                 </time>
               </span>
             </span>

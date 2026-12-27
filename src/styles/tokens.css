@@ -42,6 +42,9 @@
   --text-primary: #f4f5f0;
   --text-secondary: #a5aba0;
   --text-muted: #919a8c;
+  --text-danger: #fca5a5;
+  --bg-danger: rgba(239, 68, 68, 0.14);
+  --border-danger: rgba(248, 113, 113, 0.45);
 
   --shadow-card: 0 20px 50px -20px rgba(0, 0, 0, 0.7);
   --shadow-tactile: 4px 4px 0px #c8f135;
@@ -70,6 +73,9 @@
   --text-primary: #14160d;
   --text-secondary: #4e5448;
   --text-muted: #596052;
+  --text-danger: #b91c1c;
+  --bg-danger: rgba(185, 28, 28, 0.08);
+  --border-danger: rgba(185, 28, 28, 0.35);
 
   --shadow-card: 0 18px 40px -22px rgba(20, 22, 13, 0.18);
   --shadow-tactile: 4px 4px 0px #14160d;

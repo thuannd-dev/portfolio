@@ -69,6 +69,12 @@ export type ContactApiResponse =
       fieldErrors?: ContactFieldErrors;
     };
 
+export const CONTACT_FIELD_ORDER: readonly ContactFieldName[] = [
+  'name',
+  'email',
+  'message',
+];
+
 export function extractContactFieldErrors(error: z.ZodError): ContactFieldErrors {
   const fieldErrors: ContactFieldErrors = {};
 
@@ -83,6 +89,15 @@ export function extractContactFieldErrors(error: z.ZodError): ContactFieldErrors
   }
 
   return fieldErrors;
+}
+
+export function getContactValidationBanner(fieldErrors: ContactFieldErrors): string {
+  const remaining = CONTACT_FIELD_ORDER.map((field) => fieldErrors[field]).filter(
+    (msg): msg is string => Boolean(msg)
+  );
+  if (remaining.length === 0) return '';
+  if (remaining.length === 1) return remaining[0];
+  return `${remaining[0]} (${remaining.length} fields to fix)`;
 }
 
 export function resolveContactBannerFromParams(
@@ -120,7 +135,8 @@ export function resolveContactBannerFromParams(
       case 'PAYLOAD_TOO_LARGE':
         return {
           status: 'error',
-          feedback: 'Your message payload is too large. Please keep your message under 4,000 characters.',
+          feedback:
+            'Your submission exceeds the 16 KB size limit. Please shorten your message and try again.',
         };
       case 'RATE_LIMITED':
         return {

@@ -3,12 +3,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import matter from 'gray-matter';
+import {
+  articleFrontmatterSchema,
+  FRONTMATTER_DISCIPLINES,
+  isValidIsoCalendarDate,
+  projectFrontmatterSchema,
+} from '../src/lib/frontmatter-schema.ts';
+import { PROJECT_DISCIPLINES } from '../src/lib/project-disciplines.ts';
 
 const ROOT = process.cwd();
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const PROJECTS_DIR = path.join(ROOT, 'content', 'projects');
 const ARTICLES_DIR = path.join(ROOT, 'content', 'articles');
-const ALLOWED_DISCIPLINES = new Set(['AI & GraphRAG', '.NET Systems', 'Real-Time & Canvas']);
 const DIAGRAM_CONFIG_FILE = path.join(
   ROOT,
   'src',
@@ -17,17 +23,6 @@ const DIAGRAM_CONFIG_FILE = path.join(
   'architecture',
   'diagram-configs.ts'
 );
-
-function isValidIsoCalendarDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  const utc = new Date(Date.UTC(year, month - 1, day));
-  return (
-    utc.getUTCFullYear() === year &&
-    utc.getUTCMonth() === month - 1 &&
-    utc.getUTCDate() === day
-  );
-}
 
 function readMdxFiles(dir) {
   return fs
@@ -104,45 +99,16 @@ describe('MDX content, diagram graph & public asset integrity', () => {
     const orders = new Set();
 
     for (const { file, data, content } of projects) {
-      assert.ok(
-        typeof data.title === 'string' && data.title.trim().length > 0,
-        `${file}: missing title`
+      const parsed = projectFrontmatterSchema.safeParse(data);
+      assert.equal(
+        parsed.success,
+        true,
+        `${file}: frontmatter failed strict Zod schema: ${
+          parsed.success
+            ? ''
+            : parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')
+        }`
       );
-      assert.ok(
-        typeof data.summary === 'string' && data.summary.trim().length >= 20,
-        `${file}: missing or too-short summary`
-      );
-      assert.ok(
-        typeof data.seoDescription === 'string' &&
-          data.seoDescription.trim().length >= 20 &&
-          data.seoDescription.trim().length <= 165,
-        `${file}: seoDescription must be 20–165 chars`
-      );
-      assert.equal(typeof data.featured, 'boolean', `${file}: featured must be a boolean`);
-      assert.ok(
-        Array.isArray(data.techStack) && data.techStack.length > 0,
-        `${file}: techStack must be a non-empty array`
-      );
-      assert.ok(
-        typeof data.previewLabel === 'string' && data.previewLabel.trim().length > 0,
-        `${file}: missing previewLabel`
-      );
-      assert.ok(
-        Array.isArray(data.disciplines) && data.disciplines.length > 0,
-        `${file}: disciplines must be a non-empty array`
-      );
-      for (const discipline of data.disciplines) {
-        assert.ok(
-          ALLOWED_DISCIPLINES.has(discipline),
-          `${file}: unknown discipline "${discipline}" (allowed: ${[...ALLOWED_DISCIPLINES].join(', ')})`
-        );
-      }
-      if (data.updatedAt !== undefined) {
-        assert.ok(
-          isValidIsoCalendarDate(data.updatedAt),
-          `${file}: updatedAt "${data.updatedAt}" must be a valid calendar date YYYY-MM-DD`
-        );
-      }
       if (file === 'reactivities.mdx') {
         assert.doesNotMatch(
           content,
@@ -150,13 +116,12 @@ describe('MDX content, diagram graph & public asset integrity', () => {
           'reactivities.mdx must not claim cursor pagination (GetActivityList returns ToListAsync)'
         );
       }
-      assert.equal(typeof data.order, 'number', `${file}: order must be a number`);
-      assert.ok(!orders.has(data.order), `${file}: duplicate project order ${data.order}`);
-      orders.add(data.order);
+      assert.ok(!orders.has(parsed.data.order), `${file}: duplicate project order ${parsed.data.order}`);
+      orders.add(parsed.data.order);
 
-      assertPublicAssetExists(data.coverImage, `${file} coverImage`);
-      if (data.heroImage) {
-        assertPublicAssetExists(data.heroImage, `${file} heroImage`);
+      assertPublicAssetExists(parsed.data.coverImage, `${file} coverImage`);
+      if (parsed.data.heroImage) {
+        assertPublicAssetExists(parsed.data.heroImage, `${file} heroImage`);
       }
 
       for (const match of content.matchAll(/<ShowcaseFigure[\s\S]*?src="([^"]+)"/g)) {
@@ -192,37 +157,15 @@ describe('MDX content, diagram graph & public asset integrity', () => {
     const articleSlugs = new Set(articles.map((a) => a.slug));
 
     for (const { file, data, content } of articles) {
-      assert.ok(
-        typeof data.title === 'string' && data.title.trim().length > 0,
-        `${file}: missing title`
-      );
-      assert.ok(
-        typeof data.summary === 'string' && data.summary.trim().length >= 20,
-        `${file}: missing or too-short summary`
-      );
-      assert.ok(
-        typeof data.seoDescription === 'string' &&
-          data.seoDescription.trim().length >= 20 &&
-          data.seoDescription.trim().length <= 165,
-        `${file}: seoDescription must be 20–165 chars`
-      );
-      assert.ok(
-        isValidIsoCalendarDate(data.publishedAt),
-        `${file}: publishedAt "${data.publishedAt}" must be a valid calendar date YYYY-MM-DD`
-      );
-      if (data.updatedAt !== undefined) {
-        assert.ok(
-          isValidIsoCalendarDate(data.updatedAt),
-          `${file}: updatedAt "${data.updatedAt}" must be a valid calendar date YYYY-MM-DD`
-        );
-        assert.ok(
-          data.updatedAt >= data.publishedAt,
-          `${file}: updatedAt (${data.updatedAt}) cannot precede publishedAt (${data.publishedAt})`
-        );
-      }
-      assert.ok(
-        Array.isArray(data.tags) && data.tags.length > 0,
-        `${file}: tags must be a non-empty array`
+      const parsed = articleFrontmatterSchema.safeParse(data);
+      assert.equal(
+        parsed.success,
+        true,
+        `${file}: frontmatter failed strict Zod schema: ${
+          parsed.success
+            ? ''
+            : parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')
+        }`
       );
 
       for (const match of content.matchAll(/\]\(\/(projects|articles)\/([a-z0-9-]+)\)/g)) {
@@ -274,6 +217,41 @@ describe('MDX content, diagram graph & public asset integrity', () => {
     }
 
     assert.ok(verifiedViews >= 5, `Expected at least 5 diagram views, verified ${verifiedViews}`);
+  });
+
+  it('enforces strict schema rejections for calendar typos, out-of-order dates, and unknown frontmatter keys', () => {
+    assert.deepEqual(FRONTMATTER_DISCIPLINES, PROJECT_DISCIPLINES);
+    assert.equal(isValidIsoCalendarDate('2026-02-30'), false);
+    assert.equal(isValidIsoCalendarDate('2026-10-15'), true);
+
+    const invalidDate = articleFrontmatterSchema.safeParse({
+      title: 'Valid Engineering Note Title',
+      summary: 'A valid summary describing the system architecture.',
+      seoDescription: 'A valid concise SEO description for this test note.',
+      publishedAt: '2026-02-30',
+      tags: ['Testing'],
+    });
+    assert.equal(invalidDate.success, false);
+
+    const reversedDates = articleFrontmatterSchema.safeParse({
+      title: 'Valid Engineering Note Title',
+      summary: 'A valid summary describing the system architecture.',
+      seoDescription: 'A valid concise SEO description for this test note.',
+      publishedAt: '2026-10-15',
+      updatedAt: '2026-10-01',
+      tags: ['Testing'],
+    });
+    assert.equal(reversedDates.success, false);
+
+    const unknownTypoKey = articleFrontmatterSchema.safeParse({
+      title: 'Valid Engineering Note Title',
+      summary: 'A valid summary describing the system architecture.',
+      seoDescription: 'A valid concise SEO description for this test note.',
+      publishedAt: '2026-10-15',
+      udpatedAt: '2026-12-26',
+      tags: ['Testing'],
+    });
+    assert.equal(unknownTypoKey.success, false);
   });
 
   it('verifies core profile assets exist and legacy OG images are cleaned up', () => {

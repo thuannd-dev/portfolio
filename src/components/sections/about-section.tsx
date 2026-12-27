@@ -1,18 +1,23 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useInView } from 'framer-motion';
-import { ArrowRight, Check, Copy, FileText, Terminal } from 'lucide-react';
+import { ArrowRight, Check, Copy, FileText, Mail, Terminal } from 'lucide-react';
 import { DecoderText } from '@/components/ui/decoder-text';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { profile } from '@/data/profile';
 
 export function AboutSection() {
   const [copied, setCopied] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const headingInView = useInView(headingRef, { once: true, amount: 0.4 });
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
 
   async function handleCopyEmail() {
     try {
@@ -118,10 +123,14 @@ export function AboutSection() {
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-xl space-y-2.5">
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-[var(--accent-secondary)]">
-                Available for Full-Time SWE Roles (.NET / Python / AI)
+                {profile.availability.active
+                  ? `${profile.availability.label} (.NET / Python / AI)`
+                  : 'Currently focused on ongoing engineering work'}
               </span>
               <h3 className="font-display text-2xl font-bold text-[var(--text-primary)] sm:text-4xl">
-                Hiring an AI &amp; Full-Stack Software Engineer? Let’s talk.
+                {profile.availability.active
+                  ? 'Hiring an AI & Full-Stack Software Engineer? Let’s talk.'
+                  : 'Interested in collaborating or discussing architecture? Let’s connect.'}
               </h3>
               <p className="text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
                 I respond quickly to engineering team inquiries, technical interviews, and
@@ -138,23 +147,33 @@ export function AboutSection() {
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Link>
 
-              <button
-                type="button"
-                onClick={handleCopyEmail}
-                className="btn-tactile inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-3 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)] sm:py-3.5"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-4 w-4 text-[var(--accent-secondary)]" />
-                    Copied Email!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 text-[var(--text-muted)]" />
-                    {profile.email}
-                  </>
-                )}
-              </button>
+              {hydrated ? (
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
+                  className="btn-tactile inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-3 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)] sm:py-3.5"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-4 w-4 text-[var(--accent-secondary)]" />
+                      Copied Email!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4 text-[var(--text-muted)]" />
+                      {profile.email}
+                    </>
+                  )}
+                </button>
+              ) : (
+                <a
+                  href={`mailto:${profile.email}`}
+                  className="btn-tactile inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-3 font-mono text-xs text-[var(--text-primary)] hover:border-[var(--accent-primary)] sm:py-3.5"
+                >
+                  <Mail className="h-4 w-4 text-[var(--text-muted)]" />
+                  {profile.email}
+                </a>
+              )}
             </div>
           </div>
         </div>

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { profile } from '@/data/profile';
 import {
@@ -9,11 +8,11 @@ import {
   type ContactErrorCode,
   type ContactFieldErrors,
 } from '@/lib/contact';
+import { dispatchContactProvider } from '@/lib/contact-providers';
 
 const PROVIDER_TIMEOUT_MS = 10_000;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_RATE_LIMIT_BUCKETS = 1000;
-const IDEMPOTENCY_BUCKET_MS = 120_000; // 2-minute dedupe window for Resend retries
 
 const rateLimitStore = new Map<string, number[]>();
 
@@ -61,21 +60,6 @@ function consumeRateLimit(ip: string): { allowed: boolean; retryAfterSec: number
   recent.push(now);
   rateLimitStore.set(ip, recent);
   return { allowed: true, retryAfterSec: 0 };
-}
-
-function isAbortOrTimeoutError(error: unknown): boolean {
-  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
-    return true;
-  }
-  return false;
-}
-
-function buildResendIdempotencyKey(name: string, email: string, message: string): string {
-  const bucket = Math.floor(Date.now() / IDEMPOTENCY_BUCKET_MS);
-  return createHash('sha256')
-    .update(`${email}|${name}|${message}|${bucket}`)
-    .digest('hex')
-    .slice(0, 48);
 }
 
 function redirectToContact(params: Record<string, string>): Response {
@@ -185,7 +169,7 @@ async function parsePayload(
       ok: false,
       status: 413,
       code: 'PAYLOAD_TOO_LARGE',
-      error: 'Request payload is too large. Please keep your message under 4,000 characters.',
+      error: 'Request payload exceeds the 16 KB size limit. Please shorten your message and try again.',
     };
   }
 
@@ -264,7 +248,7 @@ export async function POST(request: Request): Promise<Response> {
         isFormSubmit,
         413,
         'PAYLOAD_TOO_LARGE',
-        'Request payload is too large. Please keep your message under 4,000 characters.'
+        'Request payload exceeds the 16 KB size limit. Please shorten your message and try again.'
       );
     }
   }
@@ -306,130 +290,27 @@ export async function POST(request: Request): Promise<Response> {
   const fromEmail =
     process.env.CONTACT_FROM_EMAIL?.trim() || 'Portfolio Contact <onboarding@resend.dev>';
 
-  // Provider 1: Resend (Production primary on Vercel — direct fetch for real socket abort & idempotency)
-  if (resendKey) {
-    try {
-      const idempotencyKey = buildResendIdempotencyKey(name, email, message);
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': idempotencyKey,
-        },
-        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-        body: JSON.stringify({
-          from: fromEmail,
-          to: [toEmail],
-          reply_to: email,
-          subject: `[Portfolio] Message from ${name}`,
-          text: `Name: ${name}\nEmail: ${email}\n\n${message}`,
-        }),
-      });
-
-      let payload: { id?: string; name?: string } | null = null;
-      try {
-        payload = (await response.json()) as { id?: string; name?: string };
-      } catch {
-        payload = null;
+  if (resendKey || web3FormsKey) {
+    const delivery = await dispatchContactProvider(
+      { name, email, message },
+      {
+        resendKey,
+        web3FormsKey,
+        toEmail,
+        fromEmail,
+        fallbackEmail: profile.email,
+        timeoutMs: PROVIDER_TIMEOUT_MS,
       }
+    );
 
-      if (!response.ok || !payload?.id) {
-        console.error('[Portfolio Contact] Resend delivery rejected.', {
-          provider: 'resend',
-          status: response.status,
-          errorName: payload?.name ?? 'missing_id',
-        });
-        return respondError(
-          isFormSubmit,
-          502,
-          'PROVIDER_ERROR',
-          `Email service returned an error. Please email me directly at ${profile.email}.`
-        );
-      }
-
-      return respondSuccess(
-        isFormSubmit,
-        'live',
-        'Message sent! Thanks for reaching out — I usually reply within 1–2 business days.'
-      );
-    } catch (err) {
-      if (isAbortOrTimeoutError(err)) {
-        return respondError(
-          isFormSubmit,
-          504,
-          'PROVIDER_TIMEOUT',
-          `Delivery could not be confirmed within 10s. Please email me directly at ${profile.email} instead of resending immediately to avoid duplicate messages.`
-        );
-      }
-      console.error('[Portfolio Contact] Resend transport failure.', { provider: 'resend' });
-      return respondError(
-        isFormSubmit,
-        502,
-        'PROVIDER_ERROR',
-        `Email service encountered a network error. Please email me directly at ${profile.email}.`
-      );
+    if (delivery.ok) {
+      return respondSuccess(isFormSubmit, 'live', delivery.message);
     }
-  }
 
-  // Provider 2: Web3Forms (Optional alternative — never used as automatic retry after Resend)
-  if (web3FormsKey) {
-    try {
-      const response = await fetch('https://api.web3forms.com/submit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-        body: JSON.stringify({
-          access_key: web3FormsKey,
-          subject: `[Portfolio] Message from ${name}`,
-          name,
-          email,
-          message,
-        }),
-      });
-
-      let payload: { success?: boolean } | null = null;
-      try {
-        payload = (await response.json()) as { success?: boolean };
-      } catch {
-        payload = null;
-      }
-
-      if (!response.ok || payload?.success !== true) {
-        console.error('[Portfolio Contact] Web3Forms delivery rejected.', {
-          provider: 'web3forms',
-          status: response.status,
-        });
-        return respondError(
-          isFormSubmit,
-          502,
-          'PROVIDER_ERROR',
-          `Could not forward message. Please email me directly at ${profile.email}.`
-        );
-      }
-
-      return respondSuccess(
-        isFormSubmit,
-        'live',
-        'Message sent! Thanks for reaching out — I usually reply within 1–2 business days.'
-      );
-    } catch (err) {
-      if (isAbortOrTimeoutError(err)) {
-        return respondError(
-          isFormSubmit,
-          504,
-          'PROVIDER_TIMEOUT',
-          `Delivery could not be confirmed within 10s. Please email me directly at ${profile.email} instead of resending immediately to avoid duplicate messages.`
-        );
-      }
-      console.error('[Portfolio Contact] Web3Forms transport failure.', { provider: 'web3forms' });
-      return respondError(
-        isFormSubmit,
-        502,
-        'PROVIDER_ERROR',
-        `Could not forward message right now. Please email me directly at ${profile.email}.`
-      );
+    if (delivery.provider !== 'none' && delivery.logDetail) {
+      console.error('[Portfolio Contact] Provider delivery rejected.', delivery.logDetail);
     }
+    return respondError(isFormSubmit, delivery.status, delivery.code, delivery.error);
   }
 
   // Fail safely in production when no email provider is configured so leads are never silently dropped

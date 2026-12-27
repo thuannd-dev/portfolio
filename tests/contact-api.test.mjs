@@ -129,10 +129,20 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
       /\baction="\/api\/contact"/i,
       '/contact <form> must specify action="/api/contact" in SSR HTML'
     );
+    assert.match(
+      formTag,
+      /\benctype="multipart\/form-data"/i,
+      '/contact <form> must specify enctype="multipart/form-data" so Vietnamese UTF-8 submissions stay compact without JS'
+    );
     assert.doesNotMatch(
       formTag,
       /\bnovalidate\b/i,
       '/contact <form> should keep native HTML5 validation enabled before JS hydration'
+    );
+    assert.doesNotMatch(
+      html,
+      /Copy Email/i,
+      '/contact SSR HTML should not render JS-only Copy Email buttons before hydration'
     );
   });
 
@@ -322,6 +332,46 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
       hugeUtf8Form.headers.get('location'),
       '/contact?status=error&code=PAYLOAD_TOO_LARGE#contact-result'
     );
+
+    // Multipart form-data keeps 2,000 Vietnamese 'ậ' characters (~6.4 KB) well under 16 KB
+    const multipartValid = new FormData();
+    multipartValid.set('name', 'Nguyễn Văn A');
+    multipartValid.set('email', 'utf8@company.vn');
+    multipartValid.set('message', 'ậ'.repeat(2000));
+    multipartValid.set('website', '');
+    const mpValidRes = await fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'x-forwarded-for': '203.0.113.23' },
+      body: multipartValid,
+    });
+    assert.equal(mpValidRes.status, 303);
+    assert.equal(
+      mpValidRes.headers.get('location'),
+      '/contact?status=error&code=MAIL_NOT_CONFIGURED#contact-result'
+    );
+
+    // Multipart payload truly exceeding 16 KB is rejected with 303 PAYLOAD_TOO_LARGE and accurate 16 KB banner copy
+    const multipartHuge = new FormData();
+    multipartHuge.set('name', 'Nguyễn Văn A');
+    multipartHuge.set('email', 'utf8@company.vn');
+    multipartHuge.set('message', 'ậ'.repeat(6000));
+    multipartHuge.set('website', '');
+    const mpHugeRes = await fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'x-forwarded-for': '203.0.113.24' },
+      body: multipartHuge,
+    });
+    assert.equal(mpHugeRes.status, 303);
+    assert.equal(
+      mpHugeRes.headers.get('location'),
+      '/contact?status=error&code=PAYLOAD_TOO_LARGE#contact-result'
+    );
+    const payloadTooLargeHtml = await (
+      await fetch(`${baseUrl}/contact?status=error&code=PAYLOAD_TOO_LARGE`)
+    ).text();
+    assert.match(payloadTooLargeHtml, /16 KB size limit/i);
   });
 
   it('enforces per-IP sliding-window rate limit (429 RATE_LIMITED + Retry-After)', async () => {
