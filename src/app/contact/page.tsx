@@ -35,18 +35,30 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
           </h1>
 
           <p className="text-base leading-relaxed text-[var(--text-secondary)]">
-            I’m available for full-time{' '}
-            <strong className="text-[var(--text-primary)]">
-              AI &amp; Full-Stack Software Engineer (.NET / Python)
-            </strong>{' '}
-            opportunities. Feel free to send an interview invite, share a role, or ask about any
-            architecture in my portfolio.
+            {profile.availability.active
+              ? 'Feel free to send an interview invite, share a role, or ask about any architecture in my portfolio.'
+              : 'Feel free to reach out about engineering collaborations or ask about any architecture in my portfolio.'}
           </p>
 
           <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-5 font-mono text-xs">
-            <div className="flex items-center gap-2 text-[var(--accent-secondary)]">
-              <span className="h-2 w-2 rounded-full bg-[var(--accent-secondary)]" />
-              {profile.availability.label}
+            <div
+              className={
+                profile.availability.active
+                  ? 'flex items-center gap-2 text-[var(--accent-secondary)]'
+                  : 'flex items-center gap-2 text-[var(--text-secondary)]'
+              }
+            >
+              <span
+                aria-hidden="true"
+                className={
+                  profile.availability.active
+                    ? 'h-2 w-2 rounded-full bg-[var(--accent-secondary)]'
+                    : 'h-2 w-2 rounded-full bg-[var(--text-muted)]'
+                }
+              />
+              {profile.availability.active
+                ? profile.availability.label
+                : 'Currently focused on ongoing engineering work'}
             </div>
             <p className="text-[var(--text-secondary)]">{profile.availability.detail}</p>
             <div className="flex items-center gap-1.5 pt-1 text-[var(--text-muted)]">

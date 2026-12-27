@@ -1,5 +1,5 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { Resend } from 'resend';
 import { profile } from '@/data/profile';
 import {
   CONTACT_LIMITS,
@@ -13,15 +13,9 @@ import {
 const PROVIDER_TIMEOUT_MS = 10_000;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 const MAX_RATE_LIMIT_BUCKETS = 1000;
+const IDEMPOTENCY_BUCKET_MS = 120_000; // 2-minute dedupe window for Resend retries
 
 const rateLimitStore = new Map<string, number[]>();
-
-class ProviderTimeoutError extends Error {
-  constructor() {
-    super('Email provider request timed out.');
-    this.name = 'ProviderTimeoutError';
-  }
-}
 
 function getRateLimitMax(): number {
   const raw = process.env.CONTACT_RATE_LIMIT_MAX?.trim();
@@ -69,26 +63,19 @@ function consumeRateLimit(ip: string): { allowed: boolean; retryAfterSec: number
   return { allowed: true, retryAfterSec: 0 };
 }
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new ProviderTimeoutError()), timeoutMs);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 function isAbortOrTimeoutError(error: unknown): boolean {
-  if (error instanceof ProviderTimeoutError) return true;
   if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
     return true;
   }
   return false;
+}
+
+function buildResendIdempotencyKey(name: string, email: string, message: string): string {
+  const bucket = Math.floor(Date.now() / IDEMPOTENCY_BUCKET_MS);
+  return createHash('sha256')
+    .update(`${email}|${name}|${message}|${bucket}`)
+    .digest('hex')
+    .slice(0, 48);
 }
 
 function redirectToContact(params: Record<string, string>): Response {
@@ -96,7 +83,7 @@ function redirectToContact(params: Record<string, string>): Response {
   return new Response(null, {
     status: 303,
     headers: {
-      Location: `/contact?${query}`,
+      Location: `/contact?${query}#contact-result`,
       'Cache-Control': 'no-store',
     },
   });
@@ -145,24 +132,65 @@ function respondSuccess(
   });
 }
 
+async function readBoundedUtf8Body(
+  request: Request,
+  maxBytes: number
+): Promise<{ ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false }> {
+  if (!request.body) {
+    return { ok: true, bytes: new Uint8Array(new ArrayBuffer(0)) };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const combined = new Uint8Array(new ArrayBuffer(totalBytes));
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes: combined };
+}
+
 async function parsePayload(
   request: Request,
+  rawContentType: string,
   isJson: boolean,
   isUrlEncoded: boolean
 ): Promise<
   | { ok: true; data: unknown }
   | { ok: false; status: number; code: ContactErrorCode; error: string }
 > {
+  const bounded = await readBoundedUtf8Body(request, CONTACT_LIMITS.maxPayloadBytes);
+  if (!bounded.ok) {
+    return {
+      ok: false,
+      status: 413,
+      code: 'PAYLOAD_TOO_LARGE',
+      error: 'Request payload is too large. Please keep your message under 4,000 characters.',
+    };
+  }
+
   if (isJson || isUrlEncoded) {
-    const rawBody = await request.text();
-    if (Buffer.byteLength(rawBody, 'utf8') > CONTACT_LIMITS.maxPayloadBytes) {
-      return {
-        ok: false,
-        status: 413,
-        code: 'PAYLOAD_TOO_LARGE',
-        error: 'Request payload is too large. Please keep your message under 4,000 characters.',
-      };
-    }
+    const rawBody = new TextDecoder('utf-8').decode(bounded.bytes);
 
     if (isJson) {
       try {
@@ -189,23 +217,15 @@ async function parsePayload(
     };
   }
 
-  // multipart/form-data
+  // multipart/form-data (already strictly bounded to 16 KB before parsing)
   try {
-    const formData = await request.formData();
+    const formData = await new Response(bounded.bytes, {
+      headers: { 'content-type': rawContentType },
+    }).formData();
     const name = String(formData.get('name') ?? '');
     const email = String(formData.get('email') ?? '');
     const message = String(formData.get('message') ?? '');
     const website = String(formData.get('website') ?? '');
-
-    const totalBytes = Buffer.byteLength(name + email + message + website, 'utf8');
-    if (totalBytes > CONTACT_LIMITS.maxPayloadBytes) {
-      return {
-        ok: false,
-        status: 413,
-        code: 'PAYLOAD_TOO_LARGE',
-        error: 'Request payload is too large. Please keep your message under 4,000 characters.',
-      };
-    }
 
     return { ok: true, data: { name, email, message, website } };
   } catch {
@@ -220,7 +240,8 @@ async function parsePayload(
 
 export async function POST(request: Request): Promise<Response> {
   // Cheap synchronous header checks before reading the body
-  const contentType = (request.headers.get('content-type') ?? '').toLowerCase();
+  const rawContentType = request.headers.get('content-type') ?? '';
+  const contentType = rawContentType.toLowerCase();
   const isJson = contentType.includes('application/json');
   const isUrlEncoded = contentType.includes('application/x-www-form-urlencoded');
   const isMultipart = contentType.includes('multipart/form-data');
@@ -248,7 +269,7 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  const parsedRaw = await parsePayload(request, isJson, isUrlEncoded);
+  const parsedRaw = await parsePayload(request, rawContentType, isJson, isUrlEncoded);
   if (!parsedRaw.ok) {
     return respondError(isFormSubmit, parsedRaw.status, parsedRaw.code, parsedRaw.error);
   }
@@ -285,25 +306,39 @@ export async function POST(request: Request): Promise<Response> {
   const fromEmail =
     process.env.CONTACT_FROM_EMAIL?.trim() || 'Portfolio Contact <onboarding@resend.dev>';
 
-  // Provider 1: Resend (Production primary on Vercel)
+  // Provider 1: Resend (Production primary on Vercel — direct fetch for real socket abort & idempotency)
   if (resendKey) {
     try {
-      const resend = new Resend(resendKey);
-      const { data, error } = await withTimeout(
-        resend.emails.send({
+      const idempotencyKey = buildResendIdempotencyKey(name, email, message);
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+        },
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+        body: JSON.stringify({
           from: fromEmail,
           to: [toEmail],
-          replyTo: email,
+          reply_to: email,
           subject: `[Portfolio] Message from ${name}`,
           text: `Name: ${name}\nEmail: ${email}\n\n${message}`,
         }),
-        PROVIDER_TIMEOUT_MS
-      );
+      });
 
-      if (error || !data?.id) {
+      let payload: { id?: string; name?: string } | null = null;
+      try {
+        payload = (await response.json()) as { id?: string; name?: string };
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok || !payload?.id) {
         console.error('[Portfolio Contact] Resend delivery rejected.', {
           provider: 'resend',
-          errorName: error?.name ?? 'missing_id',
+          status: response.status,
+          errorName: payload?.name ?? 'missing_id',
         });
         return respondError(
           isFormSubmit,
@@ -324,7 +359,7 @@ export async function POST(request: Request): Promise<Response> {
           isFormSubmit,
           504,
           'PROVIDER_TIMEOUT',
-          `Email service timed out. Please try again or email me directly at ${profile.email}.`
+          `Delivery could not be confirmed within 10s. Please email me directly at ${profile.email} instead of resending immediately to avoid duplicate messages.`
         );
       }
       console.error('[Portfolio Contact] Resend transport failure.', { provider: 'resend' });
@@ -384,7 +419,7 @@ export async function POST(request: Request): Promise<Response> {
           isFormSubmit,
           504,
           'PROVIDER_TIMEOUT',
-          `Email service timed out. Please try again or email me directly at ${profile.email}.`
+          `Delivery could not be confirmed within 10s. Please email me directly at ${profile.email} instead of resending immediately to avoid duplicate messages.`
         );
       }
       console.error('[Portfolio Contact] Web3Forms transport failure.', { provider: 'web3forms' });

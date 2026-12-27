@@ -144,8 +144,14 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
     const errHtml = await (
       await fetch(`${baseUrl}/contact?status=error&code=MAIL_NOT_CONFIGURED`)
     ).text();
+    assert.match(errHtml, /id="contact-result"/);
     assert.match(errHtml, /role="alert"/);
     assert.match(errHtml, /mailto:thuannd\.dev@gmail\.com/);
+
+    // Production must never expose local dev preview copy via spoofed ?status=demo
+    const demoHtml = await (await fetch(`${baseUrl}/contact?status=demo`)).text();
+    assert.doesNotMatch(demoHtml, /Local dev preview/i);
+    assert.doesNotMatch(demoHtml, /role="status"/);
   });
 
   it('rejects GET /api/contact with 405 Method Not Allowed', async () => {
@@ -259,7 +265,7 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
     );
     assert.equal(validRes.status, 303);
     const validLoc = validRes.headers.get('location') ?? '';
-    assert.equal(validLoc, '/contact?status=error&code=MAIL_NOT_CONFIGURED');
+    assert.equal(validLoc, '/contact?status=error&code=MAIL_NOT_CONFIGURED#contact-result');
     assert.ok(!validLoc.includes(secretEmail), 'Redirect Location leaked email');
     assert.ok(!validLoc.includes('Secret'), 'Redirect Location leaked name');
     assert.ok(!validLoc.includes('Confidential'), 'Redirect Location leaked message');
@@ -274,7 +280,10 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
       { 'x-forwarded-for': '203.0.113.12' }
     );
     assert.equal(invalidRes.status, 303);
-    assert.equal(invalidRes.headers.get('location'), '/contact?status=error&code=VALIDATION');
+    assert.equal(
+      invalidRes.headers.get('location'),
+      '/contact?status=error&code=VALIDATION#contact-result'
+    );
 
     const botRes = await postForm({
       name: 'Bot Name',
@@ -283,7 +292,36 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
       website: 'https://spam.example',
     });
     assert.equal(botRes.status, 303);
-    assert.equal(botRes.headers.get('location'), '/contact?status=sent');
+    assert.equal(botRes.headers.get('location'), '/contact?status=sent#contact-result');
+  });
+
+  it('handles Vietnamese UTF-8 payloads cleanly and enforces 16 KB byte limit before parsing', async () => {
+    const validUtf8 = await postJson(
+      {
+        name: 'Nguyễn Dương Thuận',
+        email: 'hiring@company.vn',
+        message: 'Chào Thuận, đội ngũ kỹ thuật muốn trao đổi về vị trí Kỹ sư .NET & AI.',
+      },
+      { 'x-forwarded-for': '203.0.113.21' }
+    );
+    assert.equal(validUtf8.status, 503);
+    assert.equal(validUtf8.json.code, 'MAIL_NOT_CONFIGURED');
+
+    // URL-encoded Vietnamese diacritics expand to ~9 bytes per char; verify 16 KB raw limit returns 303 PAYLOAD_TOO_LARGE
+    const hugeUtf8Form = await postForm(
+      {
+        name: 'Nguyễn Văn A',
+        email: 'utf8@company.vn',
+        message: 'Tiếng Việt có dấu '.repeat(350),
+        website: '',
+      },
+      { 'x-forwarded-for': '203.0.113.22' }
+    );
+    assert.equal(hugeUtf8Form.status, 303);
+    assert.equal(
+      hugeUtf8Form.headers.get('location'),
+      '/contact?status=error&code=PAYLOAD_TOO_LARGE#contact-result'
+    );
   });
 
   it('enforces per-IP sliding-window rate limit (429 RATE_LIMITED + Retry-After)', async () => {

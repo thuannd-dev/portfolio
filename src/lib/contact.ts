@@ -88,7 +88,8 @@ export function extractContactFieldErrors(error: z.ZodError): ContactFieldErrors
 export function resolveContactBannerFromParams(
   statusParam: string | undefined,
   codeParam: string | undefined,
-  fallbackEmail: string
+  fallbackEmail: string,
+  isProduction = process.env.NODE_ENV === 'production'
 ): { status: 'idle' | 'success' | 'error'; feedback: string } {
   if (statusParam === 'sent') {
     return {
@@ -98,6 +99,9 @@ export function resolveContactBannerFromParams(
   }
 
   if (statusParam === 'demo') {
+    if (isProduction) {
+      return { status: 'idle', feedback: '' };
+    }
     return {
       status: 'success',
       feedback:
@@ -131,7 +135,7 @@ export function resolveContactBannerFromParams(
       case 'PROVIDER_TIMEOUT':
         return {
           status: 'error',
-          feedback: `The email service timed out. Please try again or email me directly at ${fallbackEmail}.`,
+          feedback: `Delivery could not be confirmed within 10s. Please email me directly at ${fallbackEmail} instead of resending immediately to avoid duplicate messages.`,
         };
       default:
         return {

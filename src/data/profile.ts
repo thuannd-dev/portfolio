@@ -47,7 +47,7 @@ export const profile: ProfileData = {
   availability: {
     active: true,
     label: 'Available for Full-Time SWE Roles',
-    detail: 'AI & Full-Stack Software Engineer (.NET / Python) · Ho Chi Minh City',
+    detail: 'AI & Full-Stack Software Engineer (.NET / Python)',
   },
   tagline:
     'I build reliable .NET / Python backend systems, Hybrid GraphRAG pipelines, and clean full-stack web applications.',

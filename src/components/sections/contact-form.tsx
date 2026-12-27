@@ -18,6 +18,7 @@ import {
   resolveContactBannerFromParams,
   type ContactApiResponse,
   type ContactFieldErrors,
+  type ContactFieldName,
 } from '@/lib/contact';
 import { cn } from '@/lib/utils';
 
@@ -42,6 +43,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
   const [status, setStatus] = useState<SubmitState>(initialBanner.status);
   const [feedback, setFeedback] = useState(initialBanner.feedback);
   const [fieldErrors, setFieldErrors] = useState<ContactFieldErrors>({});
+  const [pendingFocusField, setPendingFocusField] = useState<ContactFieldName | null>(null);
   const [copied, setCopied] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -56,20 +58,58 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
 
   useEffect(() => {
     setHydrated(true);
+    if (initialStatus && typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
     return () => {
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
     };
-  }, []);
+  }, [initialStatus]);
 
-  function focusFirstInvalidField(errors: ContactFieldErrors) {
+  // Focus the first invalid input AFTER React re-enables the <fieldset>
+  useEffect(() => {
+    if (isSubmitting || !pendingFocusField) return;
+    const target =
+      pendingFocusField === 'name'
+        ? nameRef.current
+        : pendingFocusField === 'email'
+          ? emailRef.current
+          : messageRef.current;
+    target?.focus();
+    setPendingFocusField(null);
+  }, [isSubmitting, pendingFocusField]);
+
+  function queueFirstInvalidFieldFocus(errors: ContactFieldErrors) {
     if (errors.name) {
-      nameRef.current?.focus();
+      setPendingFocusField('name');
     } else if (errors.email) {
-      emailRef.current?.focus();
+      setPendingFocusField('email');
     } else if (errors.message) {
-      messageRef.current?.focus();
+      setPendingFocusField('message');
+    }
+  }
+
+  function clearStaleBannerOnEdit(editedField: ContactFieldName) {
+    if (status === 'success') {
+      setStatus('idle');
+      setFeedback('');
+      return;
+    }
+
+    if (fieldErrors[editedField]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev, [editedField]: undefined };
+        if (!next.name && !next.email && !next.message && status === 'error') {
+          setStatus('idle');
+          setFeedback('');
+        }
+        return next;
+      });
+    } else if (status === 'error' && !fieldErrors.name && !fieldErrors.email && !fieldErrors.message) {
+      setStatus('idle');
+      setFeedback('');
     }
   }
 
@@ -100,7 +140,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
         localValidation.error.issues[0]?.message ??
           'Please fix the highlighted fields before sending.'
       );
-      focusFirstInvalidField(errors);
+      queueFirstInvalidFieldFocus(errors);
       return;
     }
 
@@ -131,7 +171,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
           (data && !data.ok ? data.error : undefined) ??
             `Could not send message right now. Please email me directly at ${profile.email}.`
         );
-        focusFirstInvalidField(nextFieldErrors);
+        queueFirstInvalidFieldFocus(nextFieldErrors);
         return;
       }
 
@@ -207,8 +247,62 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
         onSubmit={handleSubmit}
         aria-busy={isSubmitting}
         noValidate={hydrated}
-        className="space-y-5 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 p-6 md:p-8"
+        className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/75 p-6 md:p-8"
       >
+        {/* Top result anchor so no-JS 303 redirects to #contact-result land directly on feedback */}
+        <div
+          id="contact-result"
+          tabIndex={-1}
+          className={cn(
+            'scroll-mt-24 focus:outline-none',
+            status === 'success' || status === 'error' ? 'mb-5' : ''
+          )}
+        >
+          {status === 'success' ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--border-accent)] bg-[var(--accent-glow)]/50 p-4 font-mono text-xs text-[var(--text-primary)]"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-secondary)]" />
+              <span>{feedback}</span>
+            </div>
+          ) : null}
+
+          {status === 'error' ? (
+            <div
+              role="alert"
+              className="flex flex-col gap-3 rounded-[var(--radius-sm)] border border-red-500/40 bg-red-500/10 p-4 font-mono text-xs text-red-500"
+            >
+              <div className="flex min-w-0 items-start gap-2.5">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span className="min-w-0 break-words leading-relaxed">{feedback}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pl-6">
+                <a
+                  href={`mailto:${profile.email}`}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-red-500/40 bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)]"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  Email Directly
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/40 bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)]"
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copied ? 'Copied!' : 'Copy Email'}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
         <fieldset disabled={isSubmitting} className="space-y-5 disabled:opacity-80">
           {/* Honeypot hidden field */}
           <input
@@ -242,9 +336,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
-                  if (fieldErrors.name) {
-                    setFieldErrors((prev) => ({ ...prev, name: undefined }));
-                  }
+                  clearStaleBannerOnEdit('name');
                 }}
                 aria-invalid={Boolean(fieldErrors.name)}
                 aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
@@ -284,9 +376,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
-                  if (fieldErrors.email) {
-                    setFieldErrors((prev) => ({ ...prev, email: undefined }));
-                  }
+                  clearStaleBannerOnEdit('email');
                 }}
                 aria-invalid={Boolean(fieldErrors.email)}
                 aria-describedby={fieldErrors.email ? 'contact-email-error' : undefined}
@@ -335,9 +425,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
               value={message}
               onChange={(e) => {
                 setMessage(e.target.value);
-                if (fieldErrors.message) {
-                  setFieldErrors((prev) => ({ ...prev, message: undefined }));
-                }
+                clearStaleBannerOnEdit('message');
               }}
               aria-invalid={Boolean(fieldErrors.message)}
               aria-describedby={fieldErrors.message ? 'contact-message-error' : undefined}
@@ -358,50 +446,6 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
               </p>
             ) : null}
           </div>
-
-          {status === 'success' ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--border-accent)] bg-[var(--accent-glow)]/50 p-4 font-mono text-xs text-[var(--text-primary)]"
-            >
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-secondary)]" />
-              <span>{feedback}</span>
-            </div>
-          ) : null}
-
-          {status === 'error' ? (
-            <div
-              role="alert"
-              className="flex flex-col gap-3 rounded-[var(--radius-sm)] border border-red-500/40 bg-red-500/10 p-4 font-mono text-xs text-red-500"
-            >
-              <div className="flex min-w-0 items-start gap-2.5">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span className="min-w-0 break-words leading-relaxed">{feedback}</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 pl-6">
-                <a
-                  href={`mailto:${profile.email}`}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-red-500/40 bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)]"
-                >
-                  <Mail className="h-3.5 w-3.5" />
-                  Email Directly
-                </a>
-                <button
-                  type="button"
-                  onClick={handleCopyEmail}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-red-500/40 bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)]"
-                >
-                  {copied ? (
-                    <Check className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )}
-                  {copied ? 'Copied!' : 'Copy Email'}
-                </button>
-              </div>
-            </div>
-          ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
             <p className="font-mono text-[11px] text-[var(--text-muted)]">

@@ -30,12 +30,12 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     await context.close();
   });
 
-  test('2. Contact form uses POST redirect with zero PII in URL when JavaScript is disabled', async ({
+  test('2. Contact form uses POST redirect to #contact-result with zero PII in URL when JavaScript is disabled', async ({
     browser,
   }) => {
     const context = await browser.newContext({
       javaScriptEnabled: false,
-      viewport: { width: 1280, height: 800 },
+      viewport: { width: 390, height: 844 },
     });
     const page = await context.newPage();
 
@@ -55,7 +55,7 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     );
 
     await Promise.all([
-      page.waitForURL(/\/contact\?status=error&code=MAIL_NOT_CONFIGURED/),
+      page.waitForURL(/\/contact\?status=error&code=MAIL_NOT_CONFIGURED#contact-result$/),
       page.click('button[type="submit"]'),
     ]);
 
@@ -65,8 +65,16 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     expect(finalUrl).not.toContain('NoJS');
     expect(finalUrl).not.toContain('Testing');
 
-    await expect(page.getByRole('alert')).toBeVisible();
-    await expect(page.locator('a[href="mailto:thuannd.dev@gmail.com"]').first()).toBeVisible();
+    const alert = page.getByRole('alert');
+    await expect(alert).toBeVisible();
+    // Wait for native #contact-result smooth scroll to settle so alert sits inside the mobile viewport
+    await expect
+      .poll(async () => {
+        const top = await alert.evaluate((el) => el.getBoundingClientRect().top);
+        return top >= 0 && top < 300;
+      })
+      .toBe(true);
+    await expect(alert.locator('a[href="mailto:thuannd.dev@gmail.com"]')).toBeVisible();
 
     await context.close();
   });
@@ -305,5 +313,45 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     expect(robotsValues.every((value) => value.includes('noindex'))).toBe(true);
 
     await context.close();
+  });
+
+  test('8. Contact API 400 fieldErrors focuses invalid input after fieldset re-enables and clears stale banners on edit', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 800 });
+
+    // 1. Slow mocked 400 fieldErrors response: focus must land on #contact-email, not BODY
+    await page.route('**/api/contact', async (route) => {
+      await new Promise((r) => setTimeout(r, 300));
+      await route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: false,
+          code: 'VALIDATION',
+          error: 'Please enter a valid work email address.',
+          fieldErrors: { email: 'Please enter a valid work email address.' },
+        }),
+      });
+    });
+
+    await page.goto('/contact');
+    await page.fill('#contact-name', 'Jane Recruiter');
+    await page.fill('#contact-email', 'jane@company.com');
+    await page.fill('#contact-message', 'Valid client payload testing async server 400 focus.');
+    await page.click('button[type="submit"]');
+
+    await expect(page.locator('#contact-email-error')).toBeVisible();
+    await expect(page.locator('#contact-email')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('#contact-email')).toBeFocused();
+
+    // 2. ?status=sent query is cleaned after hydration and stale banner clears when user edits a field
+    await page.unroute('**/api/contact');
+    await page.goto('/contact?status=sent');
+    await expect(page.getByRole('status')).toBeVisible();
+    await expect.poll(() => new URL(page.url()).search).toBe('');
+
+    await page.fill('#contact-name', 'Starting a new message');
+    await expect(page.getByRole('status')).toHaveCount(0);
   });
 });
