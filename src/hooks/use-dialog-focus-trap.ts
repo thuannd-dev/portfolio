@@ -17,6 +17,7 @@ interface UseDialogFocusTrapOptions {
   onClose: () => void;
   initialFocusRef?: RefObject<HTMLElement | null>;
   returnFocusRef?: RefObject<HTMLElement | null>;
+  skipReturnFocusRef?: RefObject<boolean>;
   backgroundElementId?: string;
 }
 
@@ -44,6 +45,7 @@ export function useDialogFocusTrap({
   onClose,
   initialFocusRef,
   returnFocusRef,
+  skipReturnFocusRef,
   backgroundElementId,
 }: UseDialogFocusTrapOptions) {
   useEffect(() => {
@@ -119,7 +121,12 @@ export function useDialogFocusTrap({
         bgEl.removeAttribute('aria-hidden');
       }
 
-      if (capturedReturnTarget && typeof capturedReturnTarget.focus === 'function') {
+      const shouldSkipReturn = Boolean(skipReturnFocusRef?.current);
+      if (skipReturnFocusRef) {
+        skipReturnFocusRef.current = false;
+      }
+
+      if (!shouldSkipReturn && capturedReturnTarget && typeof capturedReturnTarget.focus === 'function') {
         requestAnimationFrame(() => capturedReturnTarget.focus());
       }
     };
@@ -130,5 +137,6 @@ export function useDialogFocusTrap({
     isOpen,
     onClose,
     returnFocusRef,
+    skipReturnFocusRef,
   ]);
 }

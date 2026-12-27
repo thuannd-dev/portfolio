@@ -1,6 +1,7 @@
 export interface TimelineEntry {
   id: string;
   type: 'experience' | 'education' | 'award';
+  badgeLabel?: string;
   period: string;
   role: string;
   organization: string;
@@ -33,9 +34,9 @@ export const timelineEntries: TimelineEntry[] = [
     summary:
       'Core engineer (team of 12) on an Enterprise Hybrid GraphRAG & Agentic AI Platform analyzing multilingual (JP/EN/VI) software engineering specifications.',
     highlights: [
-      'ReAct Agent, Skill, Tool & MCP Platform (End-to-End Owner): Built the FastAPI ReAct AgentExecutor and ASP.NET Core 8 / PostgreSQL portal (8 agent registry tables, OData APIs) supporting rule-based + optional LLM dynamic Skills, 32+ RAG/Graph/HTTP/MCP tools, 5-step loop/duplicate guardrails, 30s per-tool timeouts, Bearer webhooks, and live SSE streaming.',
-      'GraphRAG Indexing, Retrieval & QA Validation (Core Contributor): Built dynamic JSON chunking, Neo4j 5 graph builders & Cypher queries linked by shared Global IDs with Qdrant hybrid search (BGE-M3 + BM25 + RRF + BGE-Reranker), plus OpenXML checklist-driven IT/UT validation estimated to save several hours of manual review weekly.',
-      'Prompt & Visual Workspace Engineering: Maintained 30+ PostgreSQL dynamic prompt templates with fallback defaults and embedded a Next.js 15 + React Flow traceability canvas into ASP.NET Core via postMessage.',
+      'Built the configurable ReAct agent runtime (FastAPI) and ASP.NET Core 8 / PostgreSQL admin portal (8 registry tables) supporting 32+ tools, rule-based + optional LLM skill routing, 5-step loop caps, 30s timeouts, and SSE streaming.',
+      'Contributed to multilingual Hybrid GraphRAG pipelines linking Qdrant hybrid search (BGE-M3 + BM25 + RRF) with Neo4j 5 graph queries via shared Global IDs, plus OpenXML IT/UT validation estimated to save several hours weekly.',
+      'Maintained 30+ hot-updatable dynamic prompt templates in PostgreSQL and embedded a Next.js 15 + React Flow traceability canvas into ASP.NET Core via postMessage.',
     ],
     tags: [
       'Python / FastAPI',
@@ -51,6 +52,7 @@ export const timelineEntries: TimelineEntry[] = [
   {
     id: 'glasses-team-lead',
     type: 'experience',
+    badgeLabel: 'Team Project',
     period: '01/2026 — 06/2026',
     role: 'Team Leader, Backend & DevOps — Glasses E-commerce Platform',
     organization: 'Team Engineering Project',

@@ -14,7 +14,7 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     ).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Software Engineer');
     await expect(page.getByRole('link', { name: /View Selected Work/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Download CV/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /View CV/i })).toBeVisible();
     await expect(
       page
         .locator('#projects')
@@ -353,5 +353,158 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
 
     await page.fill('#contact-name', 'Starting a new message');
     await expect(page.getByRole('status')).toHaveCount(0);
+  });
+
+  test('9. Mobile landscape touch (844x390) fits 100% of SVG diagram nodes inside stage and shows CodeBlock Copy', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+
+    for (const route of [
+      '/projects/glasses-ecommerce',
+      '/projects/hybrid-graphrag-agent-platform',
+    ]) {
+      await page.goto(route);
+      const expandBtn = page.getByRole('button', { name: 'Expand diagram fullscreen' });
+      await expandBtn.scrollIntoViewIfNeeded();
+      await expandBtn.click();
+
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.locator('svg[role="group"]')).toBeVisible();
+
+      await expect
+        .poll(async () => {
+          return dialog.evaluate((d) => {
+            const svg = d.querySelector('svg[role="group"]');
+            const stage = svg?.parentElement?.parentElement;
+            if (!svg || !stage) return -1;
+            const stageRect = stage.getBoundingClientRect();
+            const nodes = [...svg.querySelectorAll('g[role="button"]')];
+            if (nodes.length === 0) return -1;
+            return nodes.filter((n) => {
+              const r = n.getBoundingClientRect();
+              return (
+                r.top < stageRect.top - 2 ||
+                r.bottom > stageRect.bottom + 2 ||
+                r.left < stageRect.left - 2 ||
+                r.right > stageRect.right + 2
+              );
+            }).length;
+          });
+        })
+        .toBe(0);
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    }
+
+    // Touch-device Copy Code button stays visible (opacity 1) even above md breakpoint (844px)
+    await page.goto('/projects/glasses-ecommerce');
+    const copyBtn = page.getByRole('button', { name: 'Copy code snippet' }).first();
+    await copyBtn.scrollIntoViewIfNeeded();
+    const copyOpacity = await copyBtn.evaluate((el) => window.getComputedStyle(el).opacity);
+    expect(copyOpacity).toBe('1');
+
+    await context.close();
+  });
+
+  test('10. Fullscreen modal tablist ArrowRight moves focus/selection and Steps -> Locate focuses target SVG node', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/projects/hybrid-graphrag-agent-platform');
+
+    await page.getByRole('button', { name: 'Expand diagram fullscreen' }).click();
+    const dialog = page.getByRole('dialog');
+
+    // Every tab aria-controls must resolve to a DOM element inside the dialog
+    const controlsValid = await dialog.evaluate((d) => {
+      const tabs = [...d.querySelectorAll('[role="tab"]')];
+      return tabs.length > 1 && tabs.every((t) => Boolean(document.getElementById(t.getAttribute('aria-controls') ?? '')));
+    });
+    expect(controlsValid).toBe(true);
+
+    const tab1 = dialog.getByRole('tab', { name: 'Query & ReAct Runtime' });
+    const tab2 = dialog.getByRole('tab', { name: 'Control Plane & Ingestion' });
+    await tab1.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tab2).toHaveAttribute('aria-selected', 'true');
+    await expect(tab2).toBeFocused();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(tab1).toHaveAttribute('aria-selected', 'true');
+    await expect(tab1).toBeFocused();
+
+    // Steps -> Locate must keep focus inside the dialog on the targeted SVG node (never BODY)
+    await dialog.getByRole('button', { name: 'Steps' }).click();
+    await dialog.locator('ol > li').nth(1).getByRole('button', { name: 'Locate' }).click();
+
+    await expect
+      .poll(async () =>
+        page.evaluate(() => ({
+          hasNodeId: Boolean(document.activeElement?.getAttribute('data-node-id')),
+          insideDialog: Boolean(document.activeElement?.closest('[role="dialog"]')),
+        }))
+      )
+      .toEqual({ hasNodeId: true, insideDialog: true });
+  });
+
+  test('11. Low-height sidebar (1024x600), single Mobile Drawer close button, section focus & 320px Hero pill', async ({
+    page,
+  }) => {
+    // Desktop 1024x600: all 7 sidebar nav items AND Resume PDF icon link fit unclipped inside 600px
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await page.goto('/');
+    const sidebarFit = await page.evaluate(() => {
+      const aside = document.querySelector('aside[aria-label="Primary navigation"]');
+      const nav = aside?.querySelector('nav');
+      const cv = aside?.querySelector('a[href="/resume.pdf"]');
+      if (!nav || !cv) return null;
+      const navRect = nav.getBoundingClientRect();
+      const links = [...nav.querySelectorAll('a')];
+      const clippedLinks = links.filter((l) => {
+        const r = l.getBoundingClientRect();
+        return r.top < navRect.top - 1 || r.bottom > navRect.bottom + 1;
+      }).length;
+      return {
+        cvBottom: Math.round(cv.getBoundingClientRect().bottom),
+        clippedLinks,
+      };
+    });
+    expect(sidebarFit).not.toBeNull();
+    expect(sidebarFit!.cvBottom).toBeLessThanOrEqual(600);
+    expect(sidebarFit!.clippedLinks).toBe(0);
+
+    // Mobile 390x844: single Close navigation menu button + section link moves focus to target heading
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open navigation menu' }).click();
+    await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveCount(1);
+
+    await page.locator('#mobile-nav-drawer').getByRole('link', { name: /Experience/i }).click();
+    await expect(page.locator('#mobile-nav-drawer')).toHaveCount(0);
+    await expect(page.locator('#experience-heading')).toBeFocused();
+
+    // Narrow 320px: Hero ".NET, Python & AI" stays on 1 single line with 0px horizontal overflow
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    const heroPill = await page.evaluate(() => {
+      const pill = [...document.querySelectorAll('#intro h1 span')].find(
+        (el) =>
+          el.textContent?.trim() === '.NET, Python & AI' &&
+          window.getComputedStyle(el).visibility !== 'hidden'
+      );
+      if (!pill) return null;
+      const rect = pill.getBoundingClientRect();
+      const lh = Number.parseFloat(window.getComputedStyle(pill).lineHeight);
+      return { lines: Math.round(rect.height / lh), overflow: Math.max(0, rect.right - 320) };
+    });
+    expect(heroPill).toEqual({ lines: 1, overflow: 0 });
   });
 });

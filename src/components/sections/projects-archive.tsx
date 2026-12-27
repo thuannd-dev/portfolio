@@ -31,7 +31,7 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
       <div
         role="group"
         aria-label="Filter projects by engineering focus"
-        className="inline-flex flex-wrap gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+        className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:rounded-full"
       >
         {CATEGORIES.map((category) => {
           const active = selected === category;

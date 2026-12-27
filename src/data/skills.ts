@@ -10,7 +10,7 @@ export const skillGroups: SkillGroup[] = [
     index: '01',
     category: 'AI & Agentic Systems',
     summary:
-      'Production Hybrid GraphRAG retrieval, ReAct Agent execution, dynamic prompt governance, and MCP tool integration.',
+      'Production Hybrid GraphRAG retrieval, ReAct Agent execution, dynamic prompt governance, and MCP tool integration — applied in FPT Software GraphRAG platform.',
     items: [
       'Hybrid GraphRAG',
       'ReAct Agents',
@@ -29,7 +29,7 @@ export const skillGroups: SkillGroup[] = [
     index: '02',
     category: 'Backend & Architecture',
     summary:
-      'Enterprise .NET and Python APIs grounded in OOP, SOLID principles, Clean Architecture, DDD, CQRS, and Result-based error handling.',
+      'Enterprise .NET and Python APIs grounded in Clean Architecture, DDD, CQRS, and SignalR — applied across Glasses E-commerce, Reactivities, and Study-Hub.',
     items: [
       'C# / ASP.NET Core 8–9',
       'Python / FastAPI',
@@ -52,7 +52,7 @@ export const skillGroups: SkillGroup[] = [
     index: '03',
     category: 'Frontend & Visual Workspaces',
     summary:
-      'Type-safe React and Next.js interfaces, interactive node-graph canvases, state management, and smooth motion.',
+      'Type-safe React and Next.js interfaces, interactive React Flow traceability canvases, optimistic mutations, and accessible motion.',
     items: [
       'TypeScript',
       'JavaScript',
@@ -74,7 +74,7 @@ export const skillGroups: SkillGroup[] = [
     index: '04',
     category: 'Databases, Vector & Graph',
     summary:
-      'Relational data modeling, pessimistic concurrency, vector hybrid indexing, knowledge graphs, and low-latency caching.',
+      'Relational data modeling, SQL Server UPDLOCK checkout concurrency, Qdrant hybrid search, Neo4j knowledge graphs, and IMemoryCache decorators.',
     items: [
       'PostgreSQL',
       'Microsoft SQL Server',
@@ -89,7 +89,7 @@ export const skillGroups: SkillGroup[] = [
     index: '05',
     category: 'DevOps, Testing & Observability',
     summary:
-      'Containerized environments, automated CI/CD, cloud deployments, container-backed tests, and structured telemetry.',
+      'Containerized environments, GitHub Actions + Azure OIDC deployments, xUnit / Playwright automated testing, and structured telemetry.',
     items: [
       'Docker & Docker Compose',
       'Nginx',

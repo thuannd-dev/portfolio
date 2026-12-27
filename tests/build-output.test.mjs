@@ -181,7 +181,7 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
       );
     }
 
-    for (const coreText of ['Software Engineer', 'View Selected Work', 'Download CV']) {
+    for (const coreText of ['Software Engineer', 'View Selected Work', 'View CV']) {
       assert.ok(
         homeHtml.includes(coreText),
         `index.html SSR output missing core Hero text "${coreText}"`

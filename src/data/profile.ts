@@ -60,8 +60,8 @@ export const profile: ProfileData = {
   about: {
     headline: 'Bridging enterprise .NET / Python engineering with reliable Agentic AI.',
     paragraphs: [
-      'I am a Software Engineering student at FPT University HCM (GPA 8.3/10, 4-time consecutive Excellent Student Award recipient) and Fresher AI & Full-Stack Software Engineer at FPT Software HCM. My work sits at the intersection of structured backend engineering (.NET 8/9, Python/FastAPI, Clean Architecture, DDD, CQRS) and production AI systems.',
-      'From engineering multilingual Hybrid GraphRAG retrieval pipelines (Qdrant + BGE-M3 + BM25 + Neo4j) and ReAct/MCP Agent engines to building transactional e-commerce systems with pessimistic SQL update locking (UPDLOCK) and automated Azure OIDC CI/CD, I focus on systems that stay grounded, traceable, and maintainable under real-world complexity.',
+      'I am a Software Engineering student at FPT University HCM (GPA 8.3/10, 4-time consecutive Excellent Student Award recipient) and Fresher AI & Full-Stack Software Engineer at FPT Software HCM. My work sits at the intersection of structured .NET / Python backend engineering and production AI systems.',
+      'From multilingual Hybrid GraphRAG and ReAct Agent platforms to transactional e-commerce backends and automated CI/CD, I focus on building software that stays grounded, traceable, and maintainable under real-world complexity.',
     ],
     portraitUrl: '/images/portrait-halfbody.jpg',
     portraitAlt: 'Portrait of Nguyen Duong Thuan, AI & Full-Stack Software Engineer',

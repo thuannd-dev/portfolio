@@ -8,13 +8,14 @@ export function SkillsSection() {
       aria-labelledby="skills-heading"
       className="scroll-mt-20 border-y border-[var(--border-subtle)] bg-[var(--bg-surface)]/35"
     >
-      <div className="mx-auto max-w-[var(--container-max)] px-6 py-14 md:px-12 md:py-24">
-        <div className="mb-10 space-y-3 md:mb-12">
+      <div className="mx-auto max-w-[var(--container-max)] px-6 py-10 md:px-12 md:py-24">
+        <div className="mb-8 space-y-3 md:mb-12">
           <NotchedDivider index="03" label="Technical Stack" />
           <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end">
             <h2
               id="skills-heading"
-              className="font-display text-3xl font-bold text-[var(--text-primary)] sm:text-4xl md:text-5xl"
+              tabIndex={-1}
+              className="font-display text-3xl font-bold text-[var(--text-primary)] focus:outline-none sm:text-4xl md:text-5xl"
             >
               What I Engineer With
             </h2>
@@ -28,7 +29,7 @@ export function SkillsSection() {
           {skillGroups.map((group) => (
             <div
               key={group.index}
-              className="group relative grid grid-cols-1 gap-4 px-2 py-5 transition-colors duration-250 hover:bg-[var(--bg-surface-hover)]/75 md:grid-cols-12 md:items-center md:gap-6 md:px-6 md:py-7"
+              className="group relative grid grid-cols-1 gap-3.5 px-2 py-4 transition-colors duration-250 hover:bg-[var(--bg-surface-hover)]/75 md:grid-cols-12 md:items-center md:gap-6 md:px-6 md:py-7"
             >
               {/* Left accent rail on hover */}
               <span
@@ -54,7 +55,7 @@ export function SkillsSection() {
                 {group.items.map((item) => (
                   <span
                     key={item}
-                    className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent-primary)] hover:bg-[var(--accent-highlight-bg)] hover:text-[var(--accent-highlight-fg)] sm:px-3 sm:py-1.5 sm:text-xs"
+                    className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-primary)] transition-colors duration-200 hover:border-[var(--border-accent)] sm:px-3 sm:py-1.5 sm:text-xs"
                   >
                     {item}
                   </span>

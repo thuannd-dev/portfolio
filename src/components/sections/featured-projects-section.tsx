@@ -15,14 +15,15 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
     <section
       id="projects"
       aria-labelledby="projects-heading"
-      className="mx-auto max-w-[var(--container-max)] scroll-mt-20 px-6 py-14 md:px-12 md:py-24"
+      className="mx-auto max-w-[var(--container-max)] scroll-mt-20 px-6 py-10 md:px-12 md:py-24"
     >
-      <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end md:mb-14">
+      <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end md:mb-14">
         <div className="space-y-3">
           <NotchedDivider index="01" label="Selected Work" />
           <h2
             id="projects-heading"
-            className="font-display text-3xl font-bold text-[var(--text-primary)] sm:text-4xl md:text-5xl"
+            tabIndex={-1}
+            className="font-display text-3xl font-bold text-[var(--text-primary)] focus:outline-none sm:text-4xl md:text-5xl"
           >
             Systems &amp; Products I’ve Built
           </h2>
@@ -32,12 +33,12 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
           href="/projects"
           className="group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)]"
         >
-          Filter all projects
+          Browse all projects
           <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
         </Link>
       </div>
 
-      <div className="space-y-14 md:space-y-24">
+      <div className="space-y-10 md:space-y-24">
         {projects.map((project, idx) => {
           const isAlternate = idx % 2 === 1;
           const indexText = `0${idx + 1}`;

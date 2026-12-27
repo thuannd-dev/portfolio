@@ -37,6 +37,7 @@ export function VerticalSidebar() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const skipReturnFocusRef = useRef(false);
 
   const activeSection = useActiveHeading(HOME_SECTION_IDS, {
     offset: 140,
@@ -46,6 +47,27 @@ export function VerticalSidebar() {
   const closeDrawer = useCallback(() => {
     setMobileOpen(false);
   }, []);
+
+  const handleMobileNavClick = useCallback(
+    (item: NavItem) => {
+      if (pathname === '/' && item.sectionId) {
+        skipReturnFocusRef.current = true;
+        setMobileOpen(false);
+        const headingId = `${item.sectionId}-heading`;
+        const sectionId = item.sectionId;
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const target =
+              document.getElementById(headingId) ?? document.getElementById(sectionId);
+            target?.focus({ preventScroll: true });
+          });
+        });
+        return;
+      }
+      setMobileOpen(false);
+    },
+    [pathname]
+  );
 
   // Close mobile drawer on route change
   useEffect(() => {
@@ -73,6 +95,7 @@ export function VerticalSidebar() {
     onClose: closeDrawer,
     initialFocusRef: drawerCloseRef,
     returnFocusRef: menuButtonRef,
+    skipReturnFocusRef,
     backgroundElementId: 'app-shell-main',
   });
 
@@ -91,7 +114,7 @@ export function VerticalSidebar() {
       {/* Desktop Fixed Vertical Rail */}
       <aside
         aria-label="Primary navigation"
-        className="fixed inset-y-0 left-0 z-40 hidden w-[var(--sidebar-width)] flex-col items-center justify-between gap-2 overflow-y-auto overflow-x-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-glass)] py-2.5 backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [@media(min-height:800px)]:gap-5 [@media(min-height:800px)]:py-6 lg:flex"
+        className="fixed inset-y-0 left-0 z-40 hidden h-dvh w-[var(--sidebar-width)] flex-col items-center justify-between gap-1.5 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-glass)] py-2 backdrop-blur-md [@media(min-height:840px)]:gap-5 [@media(min-height:840px)]:py-6 lg:flex"
       >
         <Link
           href="/"
@@ -100,44 +123,46 @@ export function VerticalSidebar() {
         >
           <Monogram
             label={profile.monogram}
-            className="h-8 w-8 [@media(min-height:800px)]:h-11 [@media(min-height:800px)]:w-11"
+            className="h-8 w-8 [@media(min-height:840px)]:h-11 [@media(min-height:840px)]:w-11"
           />
         </Link>
 
         <nav
-          className="flex shrink-0 flex-col items-center gap-2 [@media(min-height:800px)]:gap-4"
+          className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Site sections"
         >
-          {NAV_ITEMS.map((item) => {
-            const active = isNavActive(item);
-            return (
-              <Link
-                key={item.label}
-                href={item.href}
-                aria-current={active ? (pathname === '/' ? 'location' : 'page') : undefined}
-                className={cn(
-                  'group relative flex items-center justify-center rounded-sm px-2 py-0.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.13em] transition-colors duration-200 [writing-mode:vertical-rl] rotate-180 [@media(min-height:800px)]:py-1 [@media(min-height:800px)]:text-[11px] [@media(min-height:800px)]:tracking-[0.18em]',
-                  active
-                    ? 'text-[var(--accent-primary)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                )}
-              >
-                <span
-                  aria-hidden="true"
+          <div className="my-auto flex flex-col items-center gap-1 [@media(min-height:660px)]:gap-1.5 [@media(min-height:760px)]:gap-2.5 [@media(min-height:840px)]:gap-4">
+            {NAV_ITEMS.map((item) => {
+              const active = isNavActive(item);
+              return (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  aria-current={active ? (pathname === '/' ? 'location' : 'page') : undefined}
                   className={cn(
-                    'absolute -right-[10px] top-1/2 h-3.5 w-[2px] -translate-y-1/2 transition-all duration-200 [@media(min-height:800px)]:h-5',
+                    'group relative flex items-center justify-center rounded-sm px-2 py-0 font-mono text-[9px] font-medium uppercase tracking-[0.08em] transition-colors duration-200 [writing-mode:vertical-rl] rotate-180 [@media(min-height:660px)]:py-0.5 [@media(min-height:660px)]:tracking-[0.11em] [@media(min-height:760px)]:text-[10px] [@media(min-height:760px)]:tracking-[0.14em] [@media(min-height:840px)]:py-1 [@media(min-height:840px)]:text-[11px] [@media(min-height:840px)]:tracking-[0.18em]',
                     active
-                      ? 'bg-[var(--accent-primary)] opacity-100'
-                      : 'bg-[var(--text-primary)] opacity-0 group-hover:opacity-40'
+                      ? 'text-[var(--accent-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   )}
-                />
-                {item.label}
-              </Link>
-            );
-          })}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'absolute -right-[10px] top-1/2 h-3 w-[2px] -translate-y-1/2 transition-all duration-200 [@media(min-height:840px)]:h-5',
+                      active
+                        ? 'bg-[var(--accent-primary)] opacity-100'
+                        : 'bg-[var(--text-primary)] opacity-0 group-hover:opacity-40'
+                    )}
+                  />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
         </nav>
 
-        <div className="flex shrink-0 flex-col items-center gap-2 [@media(min-height:800px)]:gap-3.5">
+        <div className="flex shrink-0 flex-col items-center gap-1.5 [@media(min-height:840px)]:gap-3.5">
           {profile.socials.map((social) => {
             const Icon =
               social.icon === 'github'
@@ -155,7 +180,7 @@ export function VerticalSidebar() {
                 title={social.label}
                 className="rounded-sm p-0.5 text-[var(--text-muted)] transition-colors duration-200 hover:text-[var(--accent-primary)]"
               >
-                <Icon className="h-4 w-4 [@media(min-height:800px)]:h-[18px] [@media(min-height:800px)]:w-[18px]" />
+                <Icon className="h-4 w-4 [@media(min-height:840px)]:h-[18px] [@media(min-height:840px)]:w-[18px]" />
               </a>
             );
           })}
@@ -165,9 +190,9 @@ export function VerticalSidebar() {
             rel="noopener noreferrer"
             aria-label="Download Resume PDF"
             title="View / Download Resume (PDF)"
-            className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-muted)] transition-all duration-200 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] [@media(min-height:800px)]:mt-1 [@media(min-height:800px)]:h-8 [@media(min-height:800px)]:w-8"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-muted)] transition-all duration-200 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] [@media(min-height:840px)]:mt-1 [@media(min-height:840px)]:h-8 [@media(min-height:840px)]:w-8"
           >
-            <FileText className="h-3.5 w-3.5 [@media(min-height:800px)]:h-4 [@media(min-height:800px)]:w-4" />
+            <FileText className="h-3.5 w-3.5 [@media(min-height:840px)]:h-4 [@media(min-height:840px)]:w-4" />
           </a>
         </div>
       </aside>
@@ -195,13 +220,18 @@ export function VerticalSidebar() {
           <button
             ref={menuButtonRef}
             type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation menu"
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-drawer"
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+            aria-hidden={mobileOpen || undefined}
+            tabIndex={mobileOpen ? -1 : undefined}
+            className={cn(
+              'inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]',
+              mobileOpen && 'pointer-events-none invisible'
+            )}
           >
-            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            <Menu className="h-4 w-4" />
           </button>
         </div>
       </header>
@@ -253,7 +283,7 @@ export function VerticalSidebar() {
                         aria-current={
                           active ? (pathname === '/' ? 'location' : 'page') : undefined
                         }
-                        onClick={closeDrawer}
+                        onClick={() => handleMobileNavClick(item)}
                         className={cn(
                           'flex items-baseline justify-between border-b border-[var(--border-subtle)] pb-3 font-display text-xl font-semibold transition-colors [@media(max-height:520px)]:pb-1.5 [@media(max-height:520px)]:text-base',
                           active

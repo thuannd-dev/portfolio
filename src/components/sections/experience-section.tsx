@@ -31,14 +31,15 @@ export function ExperienceSection() {
     <section
       id="experience"
       aria-labelledby="experience-heading"
-      className="mx-auto max-w-[var(--container-max)] scroll-mt-20 border-t border-[var(--border-subtle)] px-6 py-14 md:px-12 md:py-24"
+      className="mx-auto max-w-[var(--container-max)] scroll-mt-20 border-t border-[var(--border-subtle)] px-6 py-10 md:px-12 md:py-24"
     >
-      <div className="mb-10 flex flex-col justify-between gap-5 md:mb-12 md:flex-row md:items-end">
+      <div className="mb-8 flex flex-col justify-between gap-4 md:mb-12 md:flex-row md:items-end">
         <div className="space-y-3">
           <NotchedDivider index="02" label="Background" />
           <h2
             id="experience-heading"
-            className="font-display text-3xl font-bold text-[var(--text-primary)] sm:text-4xl md:text-5xl"
+            tabIndex={-1}
+            className="font-display text-3xl font-bold text-[var(--text-primary)] focus:outline-none sm:text-4xl md:text-5xl"
           >
             Experience &amp; Education
           </h2>
@@ -76,7 +77,7 @@ export function ExperienceSection() {
       </div>
 
       {/* Vertical Technical Timeline */}
-      <div className="relative space-y-5 before:absolute before:left-[15px] before:top-3 before:bottom-3 before:w-px before:bg-[var(--border-strong)] md:space-y-7 md:before:left-[21px]">
+      <div className="relative space-y-4 before:absolute before:left-[15px] before:top-3 before:bottom-3 before:w-px before:bg-[var(--border-strong)] md:space-y-7 md:before:left-[21px]">
         {filtered.map((entry, idx) => {
           const TypeIcon =
             entry.type === 'experience'
@@ -107,14 +108,14 @@ export function ExperienceSection() {
               </div>
 
               {/* Card Body */}
-              <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-5 transition-colors duration-200 hover:border-[var(--border-accent)] md:p-7">
+              <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-4 transition-colors duration-200 hover:border-[var(--border-accent)] md:p-7">
                 <div className="flex flex-col justify-between gap-1.5 sm:flex-row sm:items-center">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-secondary)]">
                       {entry.period}
                     </span>
                     <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                      {entry.type}
+                      {entry.badgeLabel ?? entry.type}
                     </span>
                   </div>
                   <span className="font-mono text-xs text-[var(--text-muted)]">
@@ -148,8 +149,8 @@ export function ExperienceSection() {
                   ))}
                 </ul>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+                  <div className="flex min-w-0 flex-1 flex-wrap gap-1.5 sm:gap-2">
                     {entry.tags.map((tag) => (
                       <span
                         key={tag}
@@ -163,7 +164,7 @@ export function ExperienceSection() {
                   {entry.projectSlug ? (
                     <Link
                       href={`/projects/${entry.projectSlug}`}
-                      className="group inline-flex shrink-0 items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)] hover:underline"
+                      className="group inline-flex shrink-0 items-center gap-1.5 self-start font-mono text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)] hover:underline sm:self-end"
                     >
                       Read Case Study
                       <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />

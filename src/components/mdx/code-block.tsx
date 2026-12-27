@@ -46,7 +46,7 @@ export function CodeBlock({
         className={cn(
           'absolute right-3 top-3 z-10 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 font-mono text-[11px] text-[var(--text-secondary)] transition-all duration-200 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] focus-visible:opacity-100',
           copyStatus === 'idle'
-            ? 'opacity-100 md:opacity-0 md:group-hover:opacity-100'
+            ? 'opacity-100 md:[@media(hover:hover)_and_(pointer:fine)]:opacity-0 md:[@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100'
             : 'opacity-100'
         )}
       >

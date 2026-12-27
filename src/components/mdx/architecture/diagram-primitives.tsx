@@ -233,6 +233,7 @@ export function SemanticNode({
   const interactiveProps = {
     role: 'button' as const,
     tabIndex: 0,
+    'data-node-id': id,
     'aria-label': `${title}: ${subtitle}. Click for implementation details.`,
     'aria-pressed': selected,
     onClick: (e: React.MouseEvent) => {

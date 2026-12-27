@@ -50,7 +50,7 @@ export function HeroSection() {
         </p>
 
         {/* Monumental Display Heading with Rotating Discipline */}
-        <h1 className="w-full font-display text-[clamp(1.85rem,5.1vw,4.75rem)] font-bold leading-[1.08] tracking-tight text-[var(--text-primary)]">
+        <h1 className="w-full font-display text-[clamp(1.32rem,5.1vw,4.75rem)] font-bold leading-[1.08] tracking-tight text-[var(--text-primary)]">
           <span className="flex items-center gap-4">
             <span>{profile.rolePrefix}</span>
             <span
@@ -59,7 +59,7 @@ export function HeroSection() {
             />
           </span>
 
-          <span className="mt-2.5 flex flex-nowrap items-start gap-x-2.5 sm:gap-x-3.5">
+          <span className="mt-2.5 flex flex-nowrap items-start gap-x-2 sm:gap-x-3.5">
             <span
               aria-hidden="true"
               className="shrink-0 py-0.5 font-mono font-normal text-[var(--accent-primary)]"
@@ -72,7 +72,7 @@ export function HeroSection() {
                 <span
                   key={`sizer-${item}`}
                   aria-hidden="true"
-                  className="invisible pointer-events-none col-start-1 row-start-1 select-none px-3 py-0.5 sm:whitespace-nowrap sm:px-3.5"
+                  className="invisible pointer-events-none col-start-1 row-start-1 select-none whitespace-nowrap px-2.5 py-0.5 sm:px-3.5"
                 >
                   {item}
                 </span>
@@ -85,7 +85,7 @@ export function HeroSection() {
                   animate={{ y: '0%', opacity: 1 }}
                   exit={prefersReducedMotion ? undefined : { y: '-45%', opacity: 0 }}
                   transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                  className="col-start-1 row-start-1 w-fit justify-self-start rounded-lg bg-[var(--accent-highlight-bg)] px-3 py-0.5 text-[var(--accent-highlight-fg)] sm:whitespace-nowrap sm:px-3.5"
+                  className="col-start-1 row-start-1 w-fit justify-self-start whitespace-nowrap rounded-lg bg-[var(--accent-highlight-bg)] px-2.5 py-0.5 text-[var(--accent-highlight-fg)] sm:px-3.5"
                 >
                   {profile.disciplines[disciplineIdx]}
                 </motion.span>
@@ -116,7 +116,7 @@ export function HeroSection() {
             className="btn-tactile inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/90 px-6 py-3.5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)] backdrop-blur-sm hover:border-[var(--accent-primary)]"
           >
             <FileText className="h-4 w-4 text-[var(--accent-secondary)]" />
-            Download CV
+            View CV
           </a>
 
           <Link
@@ -141,7 +141,7 @@ export function HeroSection() {
           Scroll to explore
         </a>
 
-        <span className="hidden items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)] lg:inline-flex">
+        <span className="hidden items-center gap-1.5 rounded-full bg-[var(--bg-primary)]/80 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)] backdrop-blur-xs lg:inline-flex">
           <MapPin className="h-3.5 w-3.5" />
           {profile.location}
         </span>

@@ -30,16 +30,17 @@ export function AboutSection() {
       aria-labelledby="about-heading"
       className="scroll-mt-20 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/30"
     >
-      <div className="mx-auto max-w-[var(--container-max)] px-6 py-14 md:px-12 md:py-24">
-        <NotchedDivider index="04" label="About & Contact" className="mb-10 md:mb-12" />
+      <div className="mx-auto max-w-[var(--container-max)] px-6 py-10 md:px-12 md:py-24">
+        <NotchedDivider index="04" label="About & Contact" className="mb-8 md:mb-12" />
 
-        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-14">
+        <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12 lg:gap-14">
           {/* Narrative Column */}
-          <div className="space-y-5 lg:col-span-7">
+          <div className="space-y-4 lg:col-span-7">
             <h2
               ref={headingRef}
               id="about-heading"
-              className="font-display text-3xl font-bold text-[var(--text-primary)] sm:text-4xl md:text-5xl"
+              tabIndex={-1}
+              className="font-display text-3xl font-bold text-[var(--text-primary)] focus:outline-none sm:text-4xl md:text-5xl"
             >
               <DecoderText text={profile.about.headline} start={headingInView} />
             </h2>
@@ -113,7 +114,7 @@ export function AboutSection() {
         </div>
 
         {/* High-Contrast Contact CTA Banner */}
-        <div className="mt-12 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] p-6 md:mt-16 md:p-10">
+        <div className="mt-9 rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] p-5 md:mt-16 md:p-10">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-xl space-y-2.5">
               <span className="font-mono text-xs uppercase tracking-[0.18em] text-[var(--accent-secondary)]">

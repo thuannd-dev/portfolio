@@ -32,6 +32,8 @@ npm run lint
 npm run test:content
 npm run build
 npm run test:e2e
+# First-time setup on a fresh machine to install Chromium:
+npx playwright install chromium
 npm run test:browser
 
 # Or run all fast Node tests after build
