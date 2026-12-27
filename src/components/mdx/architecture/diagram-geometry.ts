@@ -30,6 +30,22 @@ export interface FocusPanParams {
   stageWidth: number;
   stageHeight: number;
   focusScale: number;
+  /**
+   * Un-transformed center of the SVG canvas relative to the stage inner top-left.
+   * Defaults to max(stageWidth, baseWidth) / 2 and max(stageHeight, baseHeight) / 2,
+   * matching mx-auto / flex centering whether baseWidth overflows the stage (e.g. mobile inline min-w-[620px])
+   * or sits inside it (e.g. desktop / fullscreen Fit).
+   */
+  originX?: number;
+  originY?: number;
+  edgePadding?: number;
+}
+
+export interface ProjectedNodeRect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
 }
 
 export function parseViewBox(viewBox: string): ViewBoxRect {
@@ -81,8 +97,24 @@ export function computeFitDimensions({
 }
 
 /**
- * Computes clamped translation offsets (in px) that bring the target node's center
- * toward the center of the stage at the given focusScale.
+ * Picks a readable focus zoom scale for Locate. Fullscreen diagrams use 1.6x, while narrow
+ * mobile inline diagrams (whose base SVG is already wider than the stage at min-w-[620px])
+ * use 1.2x so wide nodes stay crisp with comfortable horizontal and vertical margins.
+ */
+export function computeFocusScale(
+  stageWidth: number,
+  baseWidth: number,
+  fullscreen: boolean
+): number {
+  if (!fullscreen && baseWidth > stageWidth * 1.15) {
+    return 1.2;
+  }
+  return 1.6;
+}
+
+/**
+ * Computes clamped translation offsets (in px) that center the target node inside the visible
+ * stage while keeping the scaled SVG within stage edges for both centered and overflowing canvases.
  */
 export function computeFocusPan({
   node,
@@ -92,22 +124,69 @@ export function computeFocusPan({
   stageWidth,
   stageHeight,
   focusScale,
+  originX,
+  originY,
+  edgePadding = 8,
 }: FocusPanParams): { x: number; y: number } {
   const safeVbW = viewBox.width > 0 ? viewBox.width : 840;
   const safeVbH = viewBox.height > 0 ? viewBox.height : 356;
   const nx = (node.x + node.w / 2 - viewBox.x) / safeVbW - 0.5;
   const ny = (node.y + node.h / 2 - viewBox.y) / safeVbH - 0.5;
 
+  const cx = originX ?? Math.max(stageWidth, baseWidth) / 2;
+  const cy = originY ?? Math.max(stageHeight, baseHeight) / 2;
+
   const scaledW = baseWidth * focusScale;
   const scaledH = baseHeight * focusScale;
-  const maxPanX = Math.max(0, (scaledW - stageWidth * 0.72) / 2);
-  const maxPanY = Math.max(0, (scaledH - stageHeight * 0.72) / 2);
 
-  const rawX = -nx * scaledW;
-  const rawY = -ny * scaledH;
+  const rawX = stageWidth / 2 - (cx + nx * scaledW);
+  const rawY = stageHeight / 2 - (cy + ny * scaledH);
+
+  let clampedX: number;
+  if (scaledW <= stageWidth - edgePadding * 2) {
+    clampedX = stageWidth / 2 - cx;
+  } else {
+    const minPanX = stageWidth - edgePadding - (cx + scaledW / 2);
+    const maxPanX = edgePadding - (cx - scaledW / 2);
+    clampedX = Math.max(minPanX, Math.min(maxPanX, rawX));
+  }
+
+  let clampedY: number;
+  if (scaledH <= stageHeight - edgePadding * 2) {
+    clampedY = stageHeight / 2 - cy;
+  } else {
+    const minPanY = stageHeight - edgePadding - (cy + scaledH / 2);
+    const maxPanY = edgePadding - (cy - scaledH / 2);
+    clampedY = Math.max(minPanY, Math.min(maxPanY, rawY));
+  }
 
   return {
-    x: Math.round(Math.max(-maxPanX, Math.min(maxPanX, rawX))),
-    y: Math.round(Math.max(-maxPanY, Math.min(maxPanY, rawY))),
+    x: Math.round(clampedX),
+    y: Math.round(clampedY),
   };
+}
+
+/**
+ * Projects a node's viewBox rect into stage-inner CSS pixel coordinates after applying scale & pan.
+ */
+export function projectNodeRect(
+  params: Omit<FocusPanParams, 'edgePadding'> & { pan: { x: number; y: number } }
+): ProjectedNodeRect {
+  const safeVbW = params.viewBox.width > 0 ? params.viewBox.width : 840;
+  const safeVbH = params.viewBox.height > 0 ? params.viewBox.height : 356;
+  const cx = params.originX ?? Math.max(params.stageWidth, params.baseWidth) / 2;
+  const cy = params.originY ?? Math.max(params.stageHeight, params.baseHeight) / 2;
+
+  const scaledW = params.baseWidth * params.focusScale;
+  const scaledH = params.baseHeight * params.focusScale;
+
+  const svgLeft = cx - scaledW / 2 + params.pan.x;
+  const svgTop = cy - scaledH / 2 + params.pan.y;
+
+  const left = svgLeft + ((params.node.x - params.viewBox.x) / safeVbW) * scaledW;
+  const right = svgLeft + ((params.node.x + params.node.w - params.viewBox.x) / safeVbW) * scaledW;
+  const top = svgTop + ((params.node.y - params.viewBox.y) / safeVbH) * scaledH;
+  const bottom = svgTop + ((params.node.y + params.node.h - params.viewBox.y) / safeVbH) * scaledH;
+
+  return { left, right, top, bottom };
 }

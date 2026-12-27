@@ -38,11 +38,34 @@ export function VerticalSidebar() {
   const drawerRef = useRef<HTMLDivElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const skipReturnFocusRef = useRef(false);
+  const pendingSectionIdRef = useRef<string | null>(null);
 
   const activeSection = useActiveHeading(HOME_SECTION_IDS, {
     offset: 140,
     enabled: pathname === '/',
   });
+
+  const focusSectionHeading = useCallback((sectionId: string) => {
+    const headingId = `${sectionId}-heading`;
+    let attempts = 0;
+
+    const tryFocus = () => {
+      const target =
+        document.getElementById(headingId) ?? document.getElementById(sectionId);
+      if (target) {
+        target.focus({ preventScroll: true });
+        return;
+      }
+      attempts += 1;
+      if (attempts < 20) {
+        requestAnimationFrame(tryFocus);
+      }
+    };
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(tryFocus);
+    });
+  }, []);
 
   const closeDrawer = useCallback(() => {
     setMobileOpen(false);
@@ -50,29 +73,30 @@ export function VerticalSidebar() {
 
   const handleMobileNavClick = useCallback(
     (item: NavItem) => {
-      if (pathname === '/' && item.sectionId) {
+      if (item.sectionId) {
         skipReturnFocusRef.current = true;
         setMobileOpen(false);
-        const headingId = `${item.sectionId}-heading`;
-        const sectionId = item.sectionId;
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            const target =
-              document.getElementById(headingId) ?? document.getElementById(sectionId);
-            target?.focus({ preventScroll: true });
-          });
-        });
+        if (pathname === '/') {
+          focusSectionHeading(item.sectionId);
+        } else {
+          pendingSectionIdRef.current = item.sectionId;
+        }
         return;
       }
       setMobileOpen(false);
     },
-    [pathname]
+    [focusSectionHeading, pathname]
   );
 
-  // Close mobile drawer on route change
+  // Close mobile drawer on route change and fulfill cross-route section heading focus
   useEffect(() => {
     setMobileOpen(false);
-  }, [pathname]);
+    if (pathname === '/' && pendingSectionIdRef.current) {
+      const sectionId = pendingSectionIdRef.current;
+      pendingSectionIdRef.current = null;
+      focusSectionHeading(sectionId);
+    }
+  }, [focusSectionHeading, pathname]);
 
   // Close mobile drawer automatically when resizing to desktop breakpoint
   useEffect(() => {
@@ -202,18 +226,18 @@ export function VerticalSidebar() {
         <ThemeToggle />
       </div>
 
-      {/* Mobile Top Header */}
-      <header className="sticky top-0 z-40 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-5 py-3 backdrop-blur-md lg:hidden">
-        <Link href="/" className="flex items-center gap-3 rounded-md">
-          <Monogram label={profile.monogram} className="h-9 w-9" />
-          <span className="font-mono text-xs font-semibold tracking-[0.08em] text-[var(--text-primary)]">
+      {/* Mobile Top Header — keeps menu controls inside 320px even under 150–200% font scaling */}
+      <header className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-3.5 py-2.5 backdrop-blur-md sm:px-5 sm:py-3 lg:hidden">
+        <Link href="/" className="flex min-w-0 items-center gap-2.5 rounded-md sm:gap-3">
+          <Monogram label={profile.monogram} className="h-[36px] w-[36px] shrink-0" />
+          <span className="hidden min-w-0 truncate font-mono text-xs font-semibold tracking-[0.08em] text-[var(--text-primary)] min-[340px]:inline">
             thuannd.cv
           </span>
           <span className="sr-only"> — {profile.name} Home</span>
         </Link>
 
-        <div className="flex items-center gap-2.5">
-          <ThemeToggle className="h-10 w-10" />
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <ThemeToggle className="h-[40px] w-[40px] shrink-0" />
           <button
             ref={menuButtonRef}
             type="button"
@@ -224,7 +248,7 @@ export function VerticalSidebar() {
             aria-hidden={mobileOpen || undefined}
             tabIndex={mobileOpen ? -1 : undefined}
             className={cn(
-              'inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]',
+              'inline-flex h-[40px] w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]',
               mobileOpen && 'pointer-events-none invisible'
             )}
           >

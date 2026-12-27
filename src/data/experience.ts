@@ -34,7 +34,7 @@ export const timelineEntries: TimelineEntry[] = [
     summary:
       'Core engineer (team of 12) on an Enterprise Hybrid GraphRAG & Agentic AI Platform analyzing multilingual (JP/EN/VI) software engineering specifications.',
     highlights: [
-      'Built the configurable ReAct agent runtime (FastAPI) and ASP.NET Core 8 / PostgreSQL admin portal (8 registry tables) supporting 32+ tools, rule-based + optional LLM skill routing, 5-step loop caps, 30s timeouts, and SSE streaming.',
+      'Built the configurable ReAct agent runtime (FastAPI) and ASP.NET Core 8 / PostgreSQL admin portal (8 registry tables) supporting 32+ tools, rule-based + optional LLM skill routing, 5-step loop caps, 30s per-tool timeouts, and SSE streaming.',
       'Contributed to multilingual Hybrid GraphRAG pipelines linking Qdrant hybrid search (BGE-M3 + BM25 + RRF) with Neo4j 5 graph queries via shared Global IDs, plus OpenXML IT/UT validation estimated to save several hours weekly.',
       'Maintained 30+ hot-updatable dynamic prompt templates in PostgreSQL and embedded a Next.js 15 + React Flow traceability canvas into ASP.NET Core via postMessage.',
     ],

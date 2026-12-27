@@ -118,7 +118,7 @@ Result<Guid> transactionResult = await context.Database
 
 ### 3. Automated CI/CD & Passwordless Azure OIDC Deployment
 
-In `.github/workflows/main_glasses-ecommerce.yml`, pull requests targeting `main` or `dev` validate both the **React 19 + Vite** bundle and **`.NET 9` Release** build, while merges to `main` publish a unified artifact and run **automated Azure App Service deployments** via `azure/login@v2` **OIDC (`id-token: write`)**—eliminating static Azure publish-profile credentials from the login step.
+In `.github/workflows/main_glasses-ecommerce.yml`, pull requests targeting `main` or `dev` validate both the **React 19 + Vite** bundle and **`.NET 9` Release** build, while pushes to `main` publish a unified artifact and run **automated Azure App Service deployments** via `azure/login@v2` **OIDC (`id-token: write`)**—eliminating static Azure publish-profile credentials from the login step.
 
 ## Technical Trade-offs & Lessons Learned
 

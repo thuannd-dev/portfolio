@@ -50,7 +50,7 @@ export function HeroSection() {
         </p>
 
         {/* Monumental Display Heading with Rotating Discipline */}
-        <h1 className="w-full font-display text-[clamp(1.32rem,5.1vw,4.75rem)] font-bold leading-[1.08] tracking-tight text-[var(--text-primary)]">
+        <h1 className="w-full font-display text-[clamp(1.32rem,6.3vw,4.75rem)] font-bold leading-[1.08] tracking-tight text-[var(--text-primary)]">
           <span className="flex items-center gap-4">
             <span>{profile.rolePrefix}</span>
             <span
@@ -59,20 +59,20 @@ export function HeroSection() {
             />
           </span>
 
-          <span className="mt-2.5 flex flex-nowrap items-start gap-x-2 sm:gap-x-3.5">
+          <span className="mt-2.5 flex min-w-0 max-w-full flex-nowrap items-start gap-x-2 sm:gap-x-3.5">
             <span
               aria-hidden="true"
               className="shrink-0 py-0.5 font-mono font-normal text-[var(--accent-primary)]"
             >
               +
             </span>
-            <span className="relative inline-grid min-w-0 items-start overflow-hidden">
-              {/* Invisible sizers reserve the exact tallest discipline height (0px CLS) */}
+            <span className="relative inline-grid min-w-0 max-w-full items-start">
+              {/* Invisible sizers reserve the exact tallest discipline height (0px CLS) using matching wrap rules */}
               {profile.disciplines.map((item) => (
                 <span
                   key={`sizer-${item}`}
                   aria-hidden="true"
-                  className="invisible pointer-events-none col-start-1 row-start-1 select-none whitespace-nowrap px-2.5 py-0.5 sm:px-3.5"
+                  className="invisible pointer-events-none col-start-1 row-start-1 max-w-full select-none break-words whitespace-normal px-2.5 py-0.5 sm:whitespace-nowrap sm:px-3.5"
                 >
                   {item}
                 </span>
@@ -85,7 +85,7 @@ export function HeroSection() {
                   animate={{ y: '0%', opacity: 1 }}
                   exit={prefersReducedMotion ? undefined : { y: '-45%', opacity: 0 }}
                   transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                  className="col-start-1 row-start-1 w-fit justify-self-start whitespace-nowrap rounded-lg bg-[var(--accent-highlight-bg)] px-2.5 py-0.5 text-[var(--accent-highlight-fg)] sm:px-3.5"
+                  className="col-start-1 row-start-1 w-fit max-w-full justify-self-start break-words whitespace-normal rounded-lg bg-[var(--accent-highlight-bg)] px-2.5 py-0.5 text-[var(--accent-highlight-fg)] sm:whitespace-nowrap sm:px-3.5"
                 >
                   {profile.disciplines[disciplineIdx]}
                 </motion.span>

@@ -513,15 +513,22 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     expect(heroPill).toEqual({ lines: 1, overflow: 0 });
   });
 
-  test('12. Axe-core WCAG 2.1 AA audit passes with zero violations across Dark and Light modes', async ({
+  test('12. Axe-core WCAG 2.1 AA audit passes with zero violations across all 12 sitemap routes in Dark and Light modes', async ({
     browser,
   }) => {
+    test.setTimeout(120_000);
     const routesToAudit = [
       '/',
       '/projects',
-      '/projects/glasses-ecommerce',
       '/projects/hybrid-graphrag-agent-platform',
+      '/projects/glasses-ecommerce',
+      '/projects/reactivities',
+      '/projects/study-hub',
+      '/articles',
+      '/articles/react-agent-and-mcp-tool-engine',
+      '/articles/hybrid-graphrag-qdrant-neo4j',
       '/articles/concurrency-and-idempotency-in-dotnet-ecommerce',
+      '/uses',
       '/contact',
     ];
 
@@ -679,5 +686,164 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     ]);
     await expect(noJsPage.locator('#contact-result [role="alert"]')).toBeVisible();
     await noJsCtx.close();
+  });
+
+  test('15. Mobile inline Steps -> Locate brings target node bounding box 100% inside stage across all 4 case studies', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const cases = [
+      { slug: 'hybrid-graphrag-agent-platform', nodeId: 'bedrock' },
+      { slug: 'glasses-ecommerce', nodeId: 'oidc' },
+      { slug: 'reactivities', nodeId: 'cloudinary' },
+      { slug: 'study-hub', nodeId: 'serilog' },
+    ];
+
+    for (const c of cases) {
+      await page.goto(`/projects/${c.slug}`, { waitUntil: 'networkidle' });
+      const figure = page.locator('figure').first();
+      await figure.scrollIntoViewIfNeeded();
+
+      // Pre-scroll inline stage horizontally to verify Locate resets scrollLeft before panning
+      await figure.locator('svg[role="group"]').evaluate((svg) => {
+        const stage = svg.parentElement?.parentElement;
+        if (stage) stage.scrollLeft = 180;
+      });
+
+      await figure.getByRole('button', { name: 'Steps' }).click();
+      await figure.locator('ol > li').last().getByRole('button', { name: 'Locate' }).click();
+
+      await expect
+        .poll(async () =>
+          figure.evaluate((fig, targetId) => {
+            const svg = fig.querySelector('svg[role="group"]');
+            const stage = svg?.parentElement?.parentElement;
+            const node = svg?.querySelector(`[data-node-id="${targetId}"]`);
+            if (!stage || !node) return { focused: false, inside: false };
+            const sr = stage.getBoundingClientRect();
+            const nr = node.getBoundingClientRect();
+            return {
+              focused: document.activeElement?.getAttribute('data-node-id') === targetId,
+              inside:
+                nr.left >= sr.left - 2 &&
+                nr.right <= sr.right + 2 &&
+                nr.top >= sr.top - 2 &&
+                nr.bottom <= sr.bottom + 2,
+            };
+          }, c.nodeId)
+        )
+        .toEqual({ focused: true, inside: true });
+    }
+  });
+
+  test('16. Fullscreen modal zoom keeps selection on mouse drag, applies touch-none when zoomed, and auto-pans on Next while retaining button focus', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/projects/hybrid-graphrag-agent-platform', { waitUntil: 'networkidle' });
+
+    const figure = page.locator('figure').first();
+    const inlineFitTouch = await figure
+      .locator('svg[role="group"]')
+      .evaluate((svg) => window.getComputedStyle(svg.parentElement!.parentElement!).touchAction);
+    expect(inlineFitTouch).toBe('auto');
+
+    await figure.getByRole('button', { name: 'Expand diagram fullscreen' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Steps' }).click();
+    await dialog.locator('ol > li').last().getByRole('button', { name: 'Locate' }).click();
+
+    await expect(dialog.getByRole('button', { name: 'Fit diagram to frame (100%)' })).toHaveText(
+      '160%'
+    );
+    const modalZoomTouch = await dialog
+      .locator('svg[role="group"]')
+      .evaluate((svg) => window.getComputedStyle(svg.parentElement!.parentElement!).touchAction);
+    expect(modalZoomTouch).toBe('none');
+
+    // Drag 160px across empty stage area -> selected node & inspector MUST remain intact
+    const stageRect = await dialog.locator('svg[role="group"]').evaluate((svg) => {
+      const r = svg.parentElement!.parentElement!.getBoundingClientRect();
+      return { left: r.left, top: r.top };
+    });
+    await page.mouse.move(stageRect.left + 28, stageRect.top + 18);
+    await page.mouse.down();
+    await page.mouse.move(stageRect.left + 188, stageRect.top + 18, { steps: 8 });
+    await page.mouse.up();
+
+    const nextBtn = dialog.getByRole('button', { name: 'Next component' });
+    await expect(nextBtn).toBeVisible();
+
+    // Clicking Next wraps 8/8 -> 1/8, auto-pans node 1/8 into view, and keeps keyboard focus on Next button
+    await nextBtn.click();
+    await expect(nextBtn).toBeFocused();
+    await expect
+      .poll(async () =>
+        dialog.evaluate(() => {
+          const svg = document.querySelector('[role="dialog"] svg[role="group"]');
+          const stage = svg?.parentElement?.parentElement;
+          const firstNode = svg?.querySelector('g[role="button"]');
+          if (!stage || !firstNode) return false;
+          const sr = stage.getBoundingClientRect();
+          const nr = firstNode.getBoundingClientRect();
+          return (
+            nr.left >= sr.left - 2 &&
+            nr.right <= sr.right + 2 &&
+            nr.top >= sr.top - 2 &&
+            nr.bottom <= sr.bottom + 2
+          );
+        })
+      )
+      .toBe(true);
+  });
+
+  test('17. Cross-route mobile drawer focuses target section heading and Hero scales cleanly at 390px and 320px/150% font size', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    for (const startRoute of ['/projects', '/articles', '/uses']) {
+      await page.goto(startRoute, { waitUntil: 'networkidle' });
+      const menuBtn = page.getByRole('button', { name: 'Open navigation menu' });
+      await menuBtn.click();
+      await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
+
+      // Verify Escape still restores focus to menu button before navigating
+      await page.keyboard.press('Escape');
+      await expect(menuBtn).toBeFocused();
+
+      await menuBtn.click();
+      await page.locator('#mobile-nav-drawer').getByRole('link', { name: /Experience/i }).click();
+      await page.waitForURL(/\/#experience$/);
+      await expect(page.locator('#experience-heading')).toBeFocused({ timeout: 5000 });
+    }
+
+    // Hero H1 hierarchy at 390px (>= 24px)
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const h1Size = await page.evaluate(() =>
+      Number.parseFloat(window.getComputedStyle(document.querySelector('#intro h1')!).fontSize)
+    );
+    expect(h1Size).toBeGreaterThanOrEqual(24);
+
+    // Narrow 320px at 150% root font scaling: zero clipping of rotating pill and menu button stays inside 320px
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
+
+    const scaledCheck = await page.evaluate(() => {
+      const pill = [...document.querySelectorAll('#intro h1 span')].find(
+        (el) =>
+          el.textContent?.trim() === '.NET, Python & AI' &&
+          window.getComputedStyle(el).visibility !== 'hidden'
+      );
+      const grid = pill?.parentElement;
+      const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
+      return {
+        pillClippedPx: grid ? Math.max(0, Math.round(grid.scrollWidth - grid.clientWidth)) : -1,
+        menuOverflowPx: menuBtn ? Math.max(0, Math.round(menuBtn.getBoundingClientRect().right - 320)) : -1,
+      };
+    });
+    expect(scaledCheck).toEqual({ pillClippedPx: 0, menuOverflowPx: 0 });
   });
 });

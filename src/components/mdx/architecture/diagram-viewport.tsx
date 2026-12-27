@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent,
   type RefObject,
 } from 'react';
@@ -34,6 +35,7 @@ import type { ProjectDiagramConfig } from './diagram-configs';
 import {
   computeFitDimensions,
   computeFocusPan,
+  computeFocusScale,
   parseViewBox,
 } from './diagram-geometry';
 import {
@@ -55,7 +57,6 @@ type DisplayMode = 'diagram' | 'steps';
 const MIN_SCALE = 0.65;
 const MAX_SCALE = 2.4;
 const ZOOM_STEP = 0.25;
-const FOCUS_SCALE = 1.6;
 const HOVER_LEAVE_DELAY_MS = 220;
 
 function clampScale(next: number) {
@@ -86,6 +87,7 @@ interface InteractiveSvgProps {
   connectedNodeIds: Set<string>;
   connectedEdgeIds: Set<string>;
   stageContainerRef?: RefObject<HTMLDivElement | null>;
+  canvasContainerRef?: RefObject<HTMLDivElement | null>;
   onSelectNode: (id: string | null) => void;
   onHoverNode: (id: string | null) => void;
   onPanChange: (next: { x: number; y: number }) => void;
@@ -104,6 +106,7 @@ function InteractiveSvgStage({
   connectedNodeIds,
   connectedEdgeIds,
   stageContainerRef,
+  canvasContainerRef,
   onSelectNode,
   onHoverNode,
   onPanChange,
@@ -113,6 +116,7 @@ function InteractiveSvgStage({
   const stageRef = stageContainerRef ?? internalStageRef;
   const [dragging, setDragging] = useState(false);
   const [stageBox, setStageBox] = useState<{ width: number; height: number } | null>(null);
+  const suppressNextClickRef = useRef(false);
   const dragOrigin = useRef<{
     pointerId: number;
     startX: number;
@@ -183,6 +187,7 @@ function InteractiveSvgStage({
     const target = e.target as HTMLElement | SVGElement | null;
     if (target?.closest('[role="button"]')) return;
 
+    suppressNextClickRef.current = false;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragOrigin.current = {
       pointerId: e.pointerId,
@@ -216,9 +221,31 @@ function InteractiveSvgStage({
     const moved = drag.moved;
     dragOrigin.current = null;
     setDragging(false);
-    if (!moved) {
-      onSelectNode(null);
+    // Suppress the trailing synthetic click event whenever a drag occurred so panning never clears selection
+    if (moved) {
+      suppressNextClickRef.current = true;
     }
+  }
+
+  function handlePointerCancel(e: PointerEvent<HTMLDivElement>) {
+    const drag = dragOrigin.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    dragOrigin.current = null;
+    setDragging(false);
+    suppressNextClickRef.current = true;
+  }
+
+  function handleStageClick(e: ReactMouseEvent<HTMLDivElement>) {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+    const target = e.target as HTMLElement | SVGElement | null;
+    if (target?.closest('[role="button"]')) return;
+    onSelectNode(null);
   }
 
   return (
@@ -227,8 +254,8 @@ function InteractiveSvgStage({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onClick={() => onSelectNode(null)}
+      onPointerCancel={handlePointerCancel}
+      onClick={handleStageClick}
       className={cn(
         'relative select-none bg-[var(--bg-surface)]',
         fullscreen
@@ -236,10 +263,12 @@ function InteractiveSvgStage({
           : scale > 1.01
             ? 'overflow-hidden p-3 sm:p-5'
             : 'overflow-x-auto p-3 sm:p-5 md:overflow-hidden',
+        canPan && 'touch-none',
         canPan && (dragging ? 'cursor-grabbing' : 'cursor-grab')
       )}
     >
       <div
+        ref={canvasContainerRef}
         className={cn(
           'mx-auto origin-center transition-transform duration-150 ease-out',
           dragging && 'transition-none',
@@ -426,7 +455,9 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const modalCloseRef = useRef<HTMLButtonElement>(null);
   const inlineStageRef = useRef<HTMLDivElement>(null);
+  const inlineCanvasRef = useRef<HTMLDivElement>(null);
   const modalStageRef = useRef<HTMLDivElement>(null);
+  const modalCanvasRef = useRef<HTMLDivElement>(null);
   const inlineTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const modalTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -529,36 +560,61 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
     });
   }, []);
 
-  const applyNodeFocusAndPan = useCallback(
-    (node: DiagramNodeConfig, fullscreenMode: boolean) => {
+  const computePanForNode = useCallback(
+    (node: DiagramNodeConfig, fullscreenMode: boolean, overrideScale?: number) => {
       const vb = parseViewBox(currentView.viewBox);
       const stageEl = fullscreenMode ? modalStageRef.current : inlineStageRef.current;
+      const canvasEl = fullscreenMode ? modalCanvasRef.current : inlineCanvasRef.current;
+
       const inner = stageEl ? measureStageInnerBox(stageEl) : { width: 640, height: 300 };
       const stageW = inner.width > 0 ? inner.width : 640;
       const stageH = inner.height > 0 ? inner.height : 300;
 
-      const baseDims = computeFitDimensions({
-        stageWidth: stageW,
-        stageHeight: stageH,
-        viewBoxWidth: vb.width,
-        viewBoxHeight: vb.height,
-        paddingX: fullscreenMode ? 4 : 0,
-        paddingY: fullscreenMode ? 4 : 0,
-        maxWidth: fullscreenMode ? 1160 : Number.POSITIVE_INFINITY,
-        constrainHeight: fullscreenMode,
-      });
+      // Measure the actual pre-transform SVG wrapper box so inline min-w-[620px] matches the render coordinate system
+      let baseWidth = canvasEl?.offsetWidth ?? 0;
+      let baseHeight = canvasEl?.offsetHeight ?? 0;
+      if (baseWidth <= 0 || baseHeight <= 0) {
+        const fallbackDims = computeFitDimensions({
+          stageWidth: stageW,
+          stageHeight: stageH,
+          viewBoxWidth: vb.width,
+          viewBoxHeight: vb.height,
+          paddingX: fullscreenMode ? 4 : 0,
+          paddingY: fullscreenMode ? 4 : 0,
+          maxWidth: fullscreenMode ? 1160 : Number.POSITIVE_INFINITY,
+          constrainHeight: fullscreenMode,
+        });
+        baseWidth = fallbackDims.width;
+        baseHeight = fallbackDims.height;
+      }
 
+      const targetScale = overrideScale ?? computeFocusScale(stageW, baseWidth, fullscreenMode);
       const targetPan = computeFocusPan({
         node,
         viewBox: vb,
-        baseWidth: baseDims.width,
-        baseHeight: baseDims.height,
+        baseWidth,
+        baseHeight,
         stageWidth: stageW,
         stageHeight: stageH,
-        focusScale: FOCUS_SCALE,
+        focusScale: targetScale,
       });
 
-      setScale(FOCUS_SCALE);
+      return { stageEl, targetScale, targetPan };
+    },
+    [currentView.viewBox]
+  );
+
+  const applyNodeFocusAndPan = useCallback(
+    (node: DiagramNodeConfig, fullscreenMode: boolean) => {
+      const { stageEl, targetScale, targetPan } = computePanForNode(node, fullscreenMode);
+
+      // Reset any prior native horizontal scroll on inline mobile stage before applying CSS transform pan
+      if (stageEl) {
+        stageEl.scrollLeft = 0;
+        stageEl.scrollTop = 0;
+      }
+
+      setScale(targetScale);
       setPan(targetPan);
 
       const nodeEl = stageEl?.querySelector<SVGGElement>(`[data-node-id="${node.id}"]`);
@@ -566,7 +622,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
         nodeEl.focus({ preventScroll: true });
       }
     },
-    [currentView.viewBox]
+    [computePanForNode]
   );
 
   const focusNode = useCallback((node: DiagramNodeConfig, fullscreenMode: boolean) => {
@@ -592,7 +648,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
   }, [applyNodeFocusAndPan, displayMode, pendingLocate]);
 
   const stepNode = useCallback(
-    (delta: number) => {
+    (delta: number, fullscreenMode: boolean) => {
       const total = currentView.nodes.length;
       if (total === 0) return;
       const nextIdx =
@@ -601,9 +657,29 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             ? 0
             : total - 1
           : (selectedIdx + delta + total) % total;
-      setSelectedNodeId(currentView.nodes[nextIdx].id);
+      const nextNode = currentView.nodes[nextIdx];
+      setSelectedNodeId(nextNode.id);
+
+      // When zoomed in, keep the newly stepped node inside the viewport without stealing button focus
+      if (displayMode === 'diagram' && scale > 1.01) {
+        const { stageEl, targetPan } = computePanForNode(nextNode, fullscreenMode, scale);
+        if (stageEl) {
+          const nodeEl = stageEl.querySelector<SVGGElement>(`[data-node-id="${nextNode.id}"]`);
+          const stageRect = stageEl.getBoundingClientRect();
+          const nodeRect = nodeEl?.getBoundingClientRect();
+          const outOfView =
+            !nodeRect ||
+            nodeRect.left < stageRect.left + 4 ||
+            nodeRect.right > stageRect.right - 4 ||
+            nodeRect.top < stageRect.top + 4 ||
+            nodeRect.bottom > stageRect.bottom - 4;
+          if (outOfView) {
+            setPan(targetPan);
+          }
+        }
+      }
     },
-    [currentView.nodes, selectedIdx]
+    [computePanForNode, currentView.nodes, displayMode, scale, selectedIdx]
   );
 
   const handleSwitchView = useCallback((idx: number) => {
@@ -860,117 +936,118 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
           : 'h-[172px] sm:h-[136px]'
       )}
     >
-      <AnimatePresence mode="wait" initial={false}>
-        {inspectedNode ? (
-          <motion.div
-            key={inspectedNode.id}
-            initial={prefersReducedMotion ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={prefersReducedMotion ? undefined : { opacity: 0 }}
-            transition={{ duration: 0.14, ease: 'easeOut' }}
-            className="my-auto flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"
-          >
-            <div className="min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-sm font-bold leading-tight text-[var(--text-primary)]">
-                  {inspectedNode.title}
-                </span>
-                <span className="rounded-full bg-[var(--accent-mint-glow)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent-secondary)]">
-                  {inspectedNode.detail.role}
-                </span>
-              </div>
-              <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:line-clamp-2">
-                {inspectedNode.detail.summary}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {inspectedNode.detail.tech.map((t) => (
-                  <span
-                    key={t}
-                    className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]"
-                  >
-                    {t}
+      <div className="my-auto flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <AnimatePresence mode="wait" initial={false}>
+            {inspectedNode ? (
+              <motion.div
+                key={inspectedNode.id}
+                initial={prefersReducedMotion ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                className="min-w-0 space-y-1.5"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-display text-sm font-bold leading-tight text-[var(--text-primary)]">
+                    {inspectedNode.title}
                   </span>
-                ))}
-              </div>
-            </div>
+                  <span className="rounded-full bg-[var(--accent-mint-glow)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent-secondary)]">
+                    {inspectedNode.detail.role}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:line-clamp-2">
+                  {inspectedNode.detail.summary}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {inspectedNode.detail.tech.map((t) => (
+                    <span
+                      key={t}
+                      className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key={`idle-${currentView.id}`}
+                initial={prefersReducedMotion ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                className="space-y-1.5"
+              >
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:line-clamp-2">
+                  {currentView.description}
+                </p>
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[var(--text-muted)]">
+                  <MousePointerClick className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
+                  Click any node or switch to Steps · Expand to zoom &amp; pan
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-              {selectedNodeId ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => stepNode(-1)}
-                    aria-label="Previous component"
-                    title="Previous component"
-                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="px-0.5 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
-                    {selectedIdx + 1}/{currentView.nodes.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => stepNode(1)}
-                    aria-label="Next component"
-                    title="Next component"
-                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => focusNode(inspectedNode, fullscreen)}
-                    aria-label={`Zoom to ${inspectedNode.title}`}
-                    title="Zoom to selected component"
-                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 font-mono text-[10px] text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
-                  >
-                    <LocateFixed className="h-3 w-3" />
-                    Focus
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedNodeId(null)}
-                    aria-label="Clear selected component"
-                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 font-mono text-[10px] text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
-                  >
-                    <X className="h-3 w-3" />
-                    Clear
-                  </button>
-                </>
-              ) : null}
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key={`idle-${currentView.id}`}
-            initial={prefersReducedMotion ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={prefersReducedMotion ? undefined : { opacity: 0 }}
-            transition={{ duration: 0.14, ease: 'easeOut' }}
-            className="my-auto flex flex-col justify-between gap-2 sm:flex-row sm:items-center"
-          >
-            <div className="space-y-1.5">
-              <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:line-clamp-2">
-                {currentView.description}
-              </p>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[var(--text-muted)]">
-                <MousePointerClick className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
-                Click any node or switch to Steps · Expand to zoom &amp; pan
+        {/* Keep stepping controls mounted outside AnimatePresence so keyboard focus stays on Next/Previous */}
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {selectedNodeId && inspectedNode ? (
+            <>
+              <button
+                type="button"
+                onClick={() => stepNode(-1, fullscreen)}
+                aria-label="Previous component"
+                title="Previous component"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="px-0.5 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                {selectedIdx + 1}/{currentView.nodes.length}
               </span>
-            </div>
-
+              <button
+                type="button"
+                onClick={() => stepNode(1, fullscreen)}
+                aria-label="Next component"
+                title="Next component"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => focusNode(inspectedNode, fullscreen)}
+                aria-label={`Zoom to ${inspectedNode.title}`}
+                title="Zoom to selected component"
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 font-mono text-[10px] text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+              >
+                <LocateFixed className="h-3 w-3" />
+                Focus
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedNodeId(null)}
+                aria-label="Clear selected component"
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 font-mono text-[10px] text-[var(--text-muted)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3 w-3" />
+                Clear
+              </button>
+            </>
+          ) : !inspectedNode ? (
             <button
               type="button"
-              onClick={() => stepNode(1)}
+              onClick={() => stepNode(1, fullscreen)}
               className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 self-start rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 font-mono text-[10.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] sm:self-auto"
             >
               Step through ({currentView.nodes.length})
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 
@@ -990,6 +1067,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             connectedNodeIds={connectedNodeIds}
             connectedEdgeIds={connectedEdgeIds}
             stageContainerRef={fullscreen ? modalStageRef : inlineStageRef}
+            canvasContainerRef={fullscreen ? modalCanvasRef : inlineCanvasRef}
             onSelectNode={setSelectedNodeId}
             onHoverNode={handleHoverNode}
             onPanChange={setPan}

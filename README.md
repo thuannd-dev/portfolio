@@ -44,11 +44,12 @@ npm test
 
 | Suite | Coverage |
 |---|---|
-| `tests/content.test.mjs` | MDX frontmatter integrity (strict real calendar dates, `PROJECT_DISCIPLINES` enum), public image/PDF existence, diagram graph consistency, and internal cross-links |
-| `tests/diagram-geometry.test.mjs` | Pure unit tests for 2D `Fit` scaling (`844×390` landscape, `390×844` portrait, `1366×768` desktop) and clamped `Locate` pan coordinates |
+| `tests/content.test.mjs` | Strict Zod MDX frontmatter integrity (`.strict()` unknown-key rejection, real calendar dates, `PROJECT_DISCIPLINES` sync), public image/PDF existence, diagram graph consistency, and internal cross-links |
+| `tests/diagram-geometry.test.mjs` | Pure unit tests for 2D `Fit` scaling (`844×390` landscape, `390×844` portrait, `1366×768` desktop) and unified `Locate` pan/bounding-box projection for both inline (`min-w-[620px]`) and fullscreen stages |
+| `tests/contact-provider.test.mjs` | Unit tests for Resend & Web3Forms timeout/error classification (`504` on pre-header & body-read aborts, `502` on malformed/unconfirmed JSON, `200` + `Idempotency-Key`), validation banner derivation, and UTC calendar formatting |
 | `tests/build-output.test.mjs` | 100% TOC link ↔ rendered heading ID match, self-referencing canonicals & OG tags (none on `404`), Schema.org JSON-LD (`affiliation`, synced `dateModified`), SSR no-JS visibility, and meta description length |
-| `tests/contact-api.test.mjs` | Live `next start` tests covering `/contact` SSR POST form & status banners (blocking `?status=demo` on prod), `405`, `400` Zod `fieldErrors`, `413` streaming 16 KB cap (including Vietnamese UTF-8), `415`, `429`, honeypot, no-JS `303` `#contact-result` redirect with zero PII, and production `503` |
-| `tests/e2e/portfolio.spec.ts` | 12 Playwright Chromium & `@axe-core/playwright` browser tests (`npm run test:browser`): no-JS homepage & Contact `#contact-result`, 400 async focus & draft preservation, Mobile Menu & Diagram focus traps + `inert`, `844×390` 2D Fit & touch Copy Code, fullscreen modal `tablist` & `Locate` focus, `1024×600` sidebar & `320px` Hero, and `0`-violation WCAG 2.1 AA Dark + Light audits |
+| `tests/contact-api.test.mjs` | Live `next start` tests covering `/contact` SSR multipart POST form, no dead Copy buttons before hydration, `405`, `400` Zod `fieldErrors`, `413` streaming 16 KB cap (including 2,000-char Vietnamese multipart), `415`, `429`, honeypot, no-JS `303` `#contact-result` redirect with zero PII, and production `503` |
+| `tests/e2e/portfolio.spec.ts` | 17 Playwright Chromium & `@axe-core/playwright` browser tests (`npm run test:browser`): no-JS homepage & Contact multipart, cross-timezone `/articles` UTC hydration (`UTC`/`Asia/Ho_Chi_Minh`/`America/Los_Angeles`), live validation banner progression + post-submit Dark/Light `axe-core`, inline `390×844` `Steps → Locate` bounding boxes across all 4 case studies, fullscreen modal drag/auto-pan/focus, cross-route drawer heading focus, `320px` `150%` font scaling, and `0`-violation WCAG 2.1 AA audits across all 12 sitemap routes × Dark + Light |
 
 ---
 

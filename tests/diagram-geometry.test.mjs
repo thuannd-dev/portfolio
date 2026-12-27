@@ -3,7 +3,9 @@ import { describe, it } from 'node:test';
 import {
   computeFitDimensions,
   computeFocusPan,
+  computeFocusScale,
   parseViewBox,
+  projectNodeRect,
 } from '../src/components/mdx/architecture/diagram-geometry.ts';
 
 describe('Architecture diagram pure geometry helpers', () => {
@@ -96,5 +98,53 @@ describe('Architecture diagram pure geometry helpers', () => {
     });
     assert.ok(bottomRightPan.x < 0, `Bottom-right node should pan left (x < 0), got ${bottomRightPan.x}`);
     assert.ok(bottomRightPan.y < 0, `Bottom-right node should pan up (y < 0), got ${bottomRightPan.y}`);
+  });
+
+  it('keeps first, middle, and corner nodes 100% inside a 316px mobile inline stage when SVG is min-w-[620px]', () => {
+    const vb = parseViewBox('0 0 840 356');
+    const stageWidth = 316;
+    const stageHeight = 263;
+    const baseWidth = 620;
+    const baseHeight = 263;
+    const focusScale = computeFocusScale(stageWidth, baseWidth, false);
+    assert.equal(focusScale, 1.2);
+
+    const testNodes = [
+      { label: 'top-left', x: 20, y: 26, w: 148, h: 68 },
+      { label: 'center', x: 344, y: 140, w: 156, h: 72 },
+      { label: 'bottom-left (oidc)', x: 24, y: 264, w: 162, h: 66 },
+      { label: 'bottom-right (bedrock/serilog)', x: 668, y: 256, w: 152, h: 70 },
+    ];
+
+    for (const node of testNodes) {
+      const pan = computeFocusPan({
+        node,
+        viewBox: vb,
+        baseWidth,
+        baseHeight,
+        stageWidth,
+        stageHeight,
+        focusScale,
+      });
+      const projected = projectNodeRect({
+        node,
+        viewBox: vb,
+        baseWidth,
+        baseHeight,
+        stageWidth,
+        stageHeight,
+        focusScale,
+        pan,
+      });
+
+      assert.ok(
+        projected.left >= -1 && projected.right <= stageWidth + 1,
+        `${node.label}: projected X [${projected.left}, ${projected.right}] clipped outside [0, ${stageWidth}]`
+      );
+      assert.ok(
+        projected.top >= -1 && projected.bottom <= stageHeight + 1,
+        `${node.label}: projected Y [${projected.top}, ${projected.bottom}] clipped outside [0, ${stageHeight}]`
+      );
+    }
   });
 });
