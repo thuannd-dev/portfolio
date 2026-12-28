@@ -12,6 +12,7 @@ import { useActiveHeading } from '@/hooks/use-active-heading';
 import { useDialogFocusTrap } from '@/hooks/use-dialog-focus-trap';
 import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { cn } from '@/lib/utils';
+import styles from './vertical-sidebar.module.css';
 
 interface NavItem {
   label: string;
@@ -145,7 +146,7 @@ export function VerticalSidebar() {
       {/* Desktop Fixed Vertical Rail */}
       <aside
         aria-label="Primary navigation"
-        className="fixed inset-y-0 left-0 z-40 hidden h-dvh w-[var(--sidebar-width)] flex-col items-center justify-between gap-1.5 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-glass)] py-2 backdrop-blur-md [@media(min-height:840px)]:gap-5 [@media(min-height:840px)]:py-6 lg:flex"
+        className="fixed inset-y-0 left-0 z-40 hidden h-dvh w-[var(--sidebar-width)] flex-col items-center justify-between gap-[min(0.375rem,6px)] overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-glass)] py-[min(0.5rem,8px)] backdrop-blur-md [@media(min-height:840px)]:gap-5 [@media(min-height:840px)]:py-6 lg:flex"
       >
         <Link
           href="/"
@@ -158,42 +159,49 @@ export function VerticalSidebar() {
           />
         </Link>
 
-        <nav
-          className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          aria-label="Site sections"
-        >
-          <div className="my-auto flex flex-col items-center gap-1 [@media(min-height:660px)]:gap-1.5 [@media(min-height:760px)]:gap-2.5 [@media(min-height:840px)]:gap-4">
-            {NAV_ITEMS.map((item) => {
-              const active = isNavActive(item);
-              return (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  aria-current={active ? (pathname === '/' ? 'location' : 'page') : undefined}
-                  className={cn(
-                    'group relative flex items-center justify-center rounded-sm px-2 py-0 font-mono text-[9px] font-medium uppercase tracking-[0.08em] transition-colors duration-200 [writing-mode:vertical-rl] rotate-180 [@media(min-height:660px)]:py-0.5 [@media(min-height:660px)]:tracking-[0.11em] [@media(min-height:760px)]:text-[10px] [@media(min-height:760px)]:tracking-[0.14em] [@media(min-height:840px)]:py-1 [@media(min-height:840px)]:text-[11px] [@media(min-height:840px)]:tracking-[0.18em]',
-                    active
-                      ? 'text-[var(--accent-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
+        <div className="flex min-h-0 w-full flex-1 justify-center [container:rail/size]">
+          <nav
+            aria-label="Site sections"
+            className="flex flex-col items-center overflow-y-auto py-[2px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <div className={styles.links}>
+              {NAV_ITEMS.map((item) => {
+                const active = isNavActive(item);
+                return (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    aria-current={active ? (pathname === '/' ? 'location' : 'page') : undefined}
                     className={cn(
-                      'absolute -right-[10px] top-1/2 h-3 w-[2px] -translate-y-1/2 transition-all duration-200 [@media(min-height:840px)]:h-5',
+                      'group relative flex items-center justify-center rounded-sm font-mono font-medium uppercase transition-colors duration-200 [writing-mode:vertical-rl] rotate-180',
                       active
-                        ? 'bg-[var(--accent-primary)] opacity-100'
-                        : 'bg-[var(--text-primary)] opacity-0 group-hover:opacity-40'
+                        ? 'text-[var(--accent-primary)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     )}
-                  />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'absolute -right-[10px] top-1/2 h-3 w-[2px] -translate-y-1/2 transition-all duration-200 [@media(min-height:840px)]:h-5',
+                        active
+                          ? 'bg-[var(--accent-primary)] opacity-100'
+                          : 'bg-[var(--text-primary)] opacity-0 group-hover:opacity-40'
+                      )}
+                    />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        </div>
 
-        <div className="flex shrink-0 flex-col items-center gap-1.5 [@media(min-height:840px)]:gap-3.5">
+        <div
+          className={cn(
+            styles.actions,
+            'flex shrink-0 flex-col items-center gap-1.5 [@media(min-height:840px)]:gap-3.5'
+          )}
+        >
           {profile.socials.map((social) => {
             const Icon =
               social.icon === 'github'

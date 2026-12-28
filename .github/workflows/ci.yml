@@ -57,3 +57,14 @@ jobs:
         env:
           NEXT_PUBLIC_SITE_URL: https://thuannd.cv
         run: npm run test:browser
+
+      - name: Keep Playwright diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-diagnostics
+          path: |
+            test-results/**/trace.zip
+            test-results/**/error-context.md
+          if-no-files-found: ignore
+          retention-days: 7

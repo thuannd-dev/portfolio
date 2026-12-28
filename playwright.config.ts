@@ -16,7 +16,12 @@ export default defineConfig({
   },
   projects: [
     {
+      name: 'responsive-images',
+      testMatch: /responsive-images\.setup\.ts$/,
+    },
+    {
       name: 'chromium',
+      dependencies: ['responsive-images'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

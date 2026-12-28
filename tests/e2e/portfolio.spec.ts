@@ -274,9 +274,7 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     );
   });
 
-  test('6. Desktop scroll-spy, Sticky TOC, tablist arrow keys, and /projects filters work accurately', async ({
-    page,
-  }) => {
+  test('6a. Desktop scroll-spy follows each section link', async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/');
 
@@ -289,8 +287,10 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
         { timeout: 5000 }
       );
     }
+  });
 
-    // /projects filter buckets produce distinct counts (4, 1, 3, 2)
+  test('6b. Project filter buckets produce distinct counts', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/projects');
     const expectedCounts: [RegExp, number][] = [
       [/^All/, 4],
@@ -302,9 +302,12 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
       await page.getByRole('button', { name: pattern }).click();
       await expect(page.locator('main article')).toHaveCount(count);
     }
+  });
 
-    // Sticky TOC nested h3 + GraphRAG tablist ArrowRight
+  test('6c. Sticky TOC tracks a nested h3 and GraphRAG tabs support ArrowRight', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/projects/hybrid-graphrag-agent-platform');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const tocLink = page
       .getByRole('complementary', { name: 'Table of contents' })
       .getByRole('link', { name: /1\. ReAct Agent, Skill, Tool & MCP Platform/i });

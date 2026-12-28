@@ -1,0 +1,92 @@
+/* The logo and actions grow at 840px and with larger root fonts. Choose
+   spacing from the space left between them, keeping the original type tiers. */
+.links {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  margin-block: auto;
+  gap: 4px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.links > a {
+  /* Vertical writing makes inline padding consume height. Share spare
+     space between both ends of the seven labels, up to the original 8px. */
+  padding-inline: clamp(0px, (100cqh - 322px) / 14, 8px);
+}
+
+@media (min-height: 660px) {
+  @container rail (height >= 460px) {
+    .links {
+      gap: 6px;
+      letter-spacing: 0.11em;
+    }
+
+    .links > a {
+      padding-block: 2px;
+    }
+  }
+}
+
+@media (min-height: 760px) {
+  @container rail (height >= 532px) {
+    .links {
+      gap: 10px;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+    }
+  }
+}
+
+@media (min-height: 840px) {
+  @container rail (height >= 560px) {
+    .links {
+      /* Seven links plus the nav padding take 528px before the six gaps. */
+      gap: clamp(4px, (100cqh - 528px) / 6, 16px);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+    }
+
+    .links > a {
+      padding-block: 4px;
+    }
+  }
+}
+
+/* Fill down each column in tab order only when a single column cannot fit. */
+@container rail (height < 322px) {
+  .links {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(4, auto);
+    justify-items: center;
+    column-gap: 8px;
+  }
+
+  /* The rail-edge indicator would sit over the previous column. */
+  .links > a > [aria-hidden] {
+    display: none;
+  }
+}
+
+@container rail (height < 202px) {
+  .links {
+    grid-template-rows: repeat(3, auto);
+  }
+}
+
+@media (height < 840px) {
+  .actions {
+    --spacing: min(0.25rem, 4px);
+  }
+}
+
+@media (height < 426px) {
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(2, 28px);
+    justify-items: center;
+  }
+}
