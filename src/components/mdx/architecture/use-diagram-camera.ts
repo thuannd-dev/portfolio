@@ -118,6 +118,7 @@ export function useStageLayout(
       setBox((prev) => (sameSize(prev, next) ? prev : next));
     };
     update();
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(update);
     observer.observe(stage);
     observer.observe(canvas);

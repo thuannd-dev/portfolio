@@ -487,3 +487,67 @@ test('Project metadata grid keeps zero text overlap, bounds, and 640px breakpoin
     }
   }
 });
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`Phase 5B interactive states fit every frame on 200% -> 100% without overflow (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // 1. MobileToc open + Diagram toolbar on GraphRAG
+    await page.goto('/projects/hybrid-graphrag-agent-platform', { waitUntil: 'networkidle' });
+    await page.locator('details[data-mobile-toc] summary').click();
+    await expect(page.locator('details[data-mobile-toc]')).toHaveAttribute('open', '');
+
+    const checkTransition = async (selector: string, label: string) => {
+      const res = await page.evaluate(async (sel) => {
+        const root = document.documentElement;
+        const el = document.querySelector(sel);
+        if (!el) return { missing: true as const };
+        const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+        const measure = () => {
+          const rect = el.getBoundingClientRect();
+          return {
+            docOverflow: root.scrollWidth > root.clientWidth,
+            elRightOverflow: rect.right > root.clientWidth + 1,
+          };
+        };
+        root.style.setProperty('font-size', '200%', 'important');
+        await document.fonts.ready;
+        for (let i = 0; i < 4; i++) await frame();
+        const at200 = measure();
+        root.style.setProperty('font-size', '100%', 'important');
+        const badFrames: number[] = [];
+        for (let i = 0; i < 8; i++) {
+          await frame();
+          const m = measure();
+          if (m.docOverflow || m.elRightOverflow) badFrames.push(i + 1);
+        }
+        root.style.removeProperty('font-size');
+        return { missing: false as const, at200, badFrames };
+      }, selector);
+      expect(res.missing, label).toBe(false);
+      if (!res.missing) {
+        expect.soft(res.at200.docOverflow, `${label} 200% docOverflow`).toBe(false);
+        expect.soft(res.at200.elRightOverflow, `${label} 200% rightOverflow`).toBe(false);
+        expect.soft(res.badFrames, `${label} 200%->100% frames`).toEqual([]);
+      }
+    };
+
+    await checkTransition('details[data-mobile-toc]', 'MobileToc open');
+    await checkTransition('figure > div > div:first-child', 'Diagram toolbar');
+
+    // 2. Articles empty state with Clear filters
+    await page.goto('/articles', { waitUntil: 'networkidle' });
+    await page.locator('input[type="search"]').fill('nonexistent-reflow-check');
+    await expect(page.getByRole('button', { name: /Clear filters/i })).toBeVisible();
+    await checkTransition('main', 'Articles empty state');
+
+    // 3. Mobile Drawer open
+    await page.getByRole('button', { name: 'Open navigation menu' }).click();
+    await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
+    await checkTransition('#mobile-nav-drawer', 'Mobile drawer open');
+    await page.keyboard.press('Escape');
+  });
+}

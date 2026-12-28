@@ -26,6 +26,57 @@ type FocusTarget = ContactFieldName | 'result';
 
 const emptyDraft = { name: '', email: '', message: '', website: '' };
 const idleBanner: BannerState = { status: 'idle', feedback: '' };
+const CONTACT_DRAFT_STORAGE_KEY = 'portfolio_contact_draft_v1';
+
+interface StoredContactDraft {
+  name: string;
+  email: string;
+  message: string;
+}
+
+function readSessionDraft(): StoredContactDraft | null {
+  try {
+    const raw = window.sessionStorage.getItem(CONTACT_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const record = parsed as Record<string, unknown>;
+    const name = typeof record.name === 'string' ? record.name : '';
+    const email = typeof record.email === 'string' ? record.email : '';
+    const message = typeof record.message === 'string' ? record.message : '';
+    if (!name && !email && !message) return null;
+    return { name, email, message };
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionDraft(draft: StoredContactDraft): void {
+  try {
+    if (!draft.name && !draft.email && !draft.message) {
+      window.sessionStorage.removeItem(CONTACT_DRAFT_STORAGE_KEY);
+      return;
+    }
+    window.sessionStorage.setItem(
+      CONTACT_DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        name: draft.name,
+        email: draft.email,
+        message: draft.message,
+      })
+    );
+  } catch {
+    // Ignore storage quota or restricted privacy mode failures
+  }
+}
+
+function clearSessionDraft(): void {
+  try {
+    window.sessionStorage.removeItem(CONTACT_DRAFT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 interface ContactFormProps {
   initialStatus?: string;
@@ -36,6 +87,8 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
   const initialBanner = resolveContactBannerFromParams(initialStatus, initialCode, profile.email);
 
   const [draft, setDraft] = useState(emptyDraft);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const { name, email, message, website } = draft;
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -70,6 +123,13 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
   useEffect(() => {
     setHydrated(true);
     if (typeof window !== 'undefined') {
+      const restored = readSessionDraft();
+      if (restored) {
+        const nextDraft = { ...emptyDraft, ...restored };
+        draftRef.current = nextDraft;
+        setDraft(nextDraft);
+      }
+
       const url = new URL(window.location.href);
       const hadContactParams =
         url.searchParams.has('status') ||
@@ -109,7 +169,10 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
   }, [isSubmitting, pendingFocusTarget]);
 
   function editField(field: ContactFieldName, value: string) {
-    setDraft((current) => ({ ...current, [field]: value }));
+    const nextDraft = { ...draftRef.current, [field]: value };
+    draftRef.current = nextDraft;
+    setDraft(nextDraft);
+    writeSessionDraft(nextDraft);
     setServerBanner(idleBanner);
     if (serverFieldErrors[field]) {
       setServerFieldErrors((current) => ({ ...current, [field]: undefined }));
@@ -203,8 +266,12 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
           'Message sent! Thanks for reaching out — I usually reply within 1–2 business days.',
       });
 
-      // An edit creates a new object, so a later draft cannot be erased.
-      setDraft((current) => (current === snapshot ? emptyDraft : current));
+      // Clear storage and form state only if the user has not edited the draft since submit
+      if (draftRef.current === snapshot) {
+        clearSessionDraft();
+        draftRef.current = emptyDraft;
+        setDraft(emptyDraft);
+      }
       setHasSubmitted(false);
       setPendingFocusTarget('result');
     } catch {

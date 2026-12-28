@@ -17,17 +17,29 @@ export function AboutSection() {
   const [copied, setCopied] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headingInView = useInView(headingRef, { once: true, amount: 0.4 });
 
   useEffect(() => {
     setHydrated(true);
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
   }, []);
 
   async function handleCopyEmail() {
     try {
       await navigator.clipboard.writeText(profile.email);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 2200);
     } catch {
       window.location.href = `mailto:${profile.email}`;
     }

@@ -1,11 +1,26 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Calendar, Clock, Search } from 'lucide-react';
+import { ArrowRight, Calendar, Clock, RotateCcw, Search } from 'lucide-react';
 import type { ArticleFrontmatter } from '@/lib/mdx';
 import { formatCalendarDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
+
+function syncArticlesUrl(nextTag: string, nextQuery: string) {
+  const url = new URL(window.location.href);
+  if (nextTag === 'All') {
+    url.searchParams.delete('tag');
+  } else {
+    url.searchParams.set('tag', nextTag);
+  }
+  if (nextQuery.length === 0) {
+    url.searchParams.delete('q');
+  } else {
+    url.searchParams.set('q', nextQuery);
+  }
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+}
 
 export function ArticlesList({ articles }: { articles: ArticleFrontmatter[] }) {
   const [query, setQuery] = useState('');
@@ -16,6 +31,36 @@ export function ArticlesList({ articles }: { articles: ArticleFrontmatter[] }) {
     articles.forEach((a) => a.tags.forEach((t) => tagSet.add(t)));
     return ['All', ...Array.from(tagSet)];
   }, [articles]);
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const rawTag = params.get('tag');
+      const validTag = rawTag && allTags.includes(rawTag) ? rawTag : 'All';
+      setSelectedTag(validTag);
+      setQuery(params.get('q') ?? '');
+    };
+
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, [allTags]);
+
+  function handleSelectTag(tag: string) {
+    setSelectedTag(tag);
+    syncArticlesUrl(tag, query);
+  }
+
+  function handleQueryChange(nextQuery: string) {
+    setQuery(nextQuery);
+    syncArticlesUrl(selectedTag, nextQuery);
+  }
+
+  function handleClearFilters() {
+    setSelectedTag('All');
+    setQuery('');
+    syncArticlesUrl('All', '');
+  }
 
   const filtered = useMemo(() => {
     return articles.filter((article) => {
@@ -46,7 +91,7 @@ export function ArticlesList({ articles }: { articles: ArticleFrontmatter[] }) {
                 key={tag}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setSelectedTag(tag)}
+                onClick={() => handleSelectTag(tag)}
                 className={cn(
                   'cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-xs transition-colors',
                   active
@@ -66,17 +111,31 @@ export function ArticlesList({ articles }: { articles: ArticleFrontmatter[] }) {
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search topics..."
+            onChange={(e) => handleQueryChange(e.target.value)}
+            placeholder="Search articles..."
             className="w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-10 pr-4 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
         </label>
       </div>
 
+      <p className="sr-only" role="status" aria-live="polite">
+        {filtered.length === 1
+          ? 'Showing 1 matching article.'
+          : `Showing ${filtered.length} matching articles.`}
+      </p>
+
       {/* Article Rows */}
       {filtered.length === 0 ? (
-        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-10 text-center font-mono text-sm text-[var(--text-muted)]">
-          No articles match your current filter.
+        <div className="flex flex-col items-center gap-4 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-10 compact:px-[5vw] text-center font-mono text-sm text-[var(--text-muted)]">
+          <p className="max-w-md">No articles match your current filter.</p>
+          <button
+            type="button"
+            onClick={handleClearFilters}
+            className="inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-primary)] px-4 py-2 font-mono text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+            Clear filters
+          </button>
         </div>
       ) : (
         <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">

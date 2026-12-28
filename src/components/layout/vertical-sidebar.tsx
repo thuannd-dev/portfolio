@@ -10,6 +10,7 @@ import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { profile } from '@/data/profile';
 import { useActiveHeading } from '@/hooks/use-active-heading';
 import { useDialogFocusTrap } from '@/hooks/use-dialog-focus-trap';
+import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -20,6 +21,11 @@ interface NavItem {
 }
 
 const HOME_SECTION_IDS = ['intro', 'projects', 'experience', 'skills', 'about'];
+const MOBILE_DRAWER_BACKGROUND_IDS = [
+  'app-shell-main',
+  'mobile-site-header',
+  'skip-to-main',
+] as const;
 
 const NAV_ITEMS: NavItem[] = [
   { label: 'Projects', href: '/#projects', sectionId: 'projects', matchPrefix: '/projects' },
@@ -34,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
 export function VerticalSidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const prefersReducedMotion = useMotionPreference();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
@@ -120,7 +127,7 @@ export function VerticalSidebar() {
     initialFocusRef: drawerCloseRef,
     returnFocusRef: menuButtonRef,
     skipReturnFocusRef,
-    backgroundElementId: 'app-shell-main',
+    backgroundElementIds: MOBILE_DRAWER_BACKGROUND_IDS,
   });
 
   function isNavActive(item: NavItem): boolean {
@@ -227,7 +234,10 @@ export function VerticalSidebar() {
       </div>
 
       {/* Mobile Top Header — keeps menu controls inside 320px even under 150–200% font scaling */}
-      <header className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-3.5 py-2.5 backdrop-blur-md sm:px-5 sm:py-3 lg:hidden">
+      <header
+        id="mobile-site-header"
+        className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-3.5 py-2.5 backdrop-blur-md sm:px-5 sm:py-3 lg:hidden"
+      >
         <Link href="/" className="flex min-w-0 items-center gap-2.5 rounded-md sm:gap-3">
           <Monogram label={profile.monogram} className="h-[36px] w-[36px] shrink-0" />
           <span className="hidden min-w-0 truncate font-mono text-xs font-semibold tracking-[0.08em] text-[var(--text-primary)] min-[340px]:inline">
@@ -257,7 +267,7 @@ export function VerticalSidebar() {
         </div>
       </header>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Mobile Navigation Drawer (full-viewport modal) */}
       <AnimatePresence>
         {mobileOpen ? (
           <motion.div
@@ -267,11 +277,15 @@ export function VerticalSidebar() {
             aria-modal="true"
             aria-label="Mobile navigation"
             tabIndex={-1}
-            initial={{ opacity: 0, y: -12 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-x-0 top-[65px] bottom-0 z-50 overflow-y-auto overscroll-contain bg-[var(--bg-primary)]/98 backdrop-blur-xl lg:hidden"
+            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -12 }}
+            transition={
+              prefersReducedMotion
+                ? { duration: 0 }
+                : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-[var(--bg-primary)] lg:hidden"
           >
             <div className="flex min-h-full flex-col justify-between gap-5 px-6 py-5 [@media(max-height:520px)]:gap-3 [@media(max-height:520px)]:py-3">
               <div>

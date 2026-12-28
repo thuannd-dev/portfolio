@@ -13,7 +13,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
@@ -30,6 +30,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useDialogFocusTrap } from '@/hooks/use-dialog-focus-trap';
+import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { cn } from '@/lib/utils';
 import type { ProjectDiagramConfig } from './diagram-configs';
 import { MAX_SCALE, MIN_SCALE } from './diagram-geometry';
@@ -50,6 +51,7 @@ interface DiagramViewportProps {
 
 const ZOOM_STEP = 0.25;
 const HOVER_LEAVE_DELAY_MS = 220;
+const DIAGRAM_BACKGROUND_IDS = ['app-shell-root', 'skip-to-main'] as const;
 
 interface InteractiveSvgProps {
   view: DiagramViewConfig;
@@ -413,7 +415,7 @@ function ZoomResetButton({
       onClick={reset}
       aria-label={name}
       title={name}
-      className="min-w-[46px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-1.5 compact:px-[2vw] py-1 text-center text-[10.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
+      className="min-h-10 min-w-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-full px-1 compact:px-[2vw] py-1 text-center text-[10.5px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)] sm:min-h-0 sm:min-w-[46px] sm:px-1.5"
     >
       {label}
     </button>
@@ -422,7 +424,7 @@ function ZoomResetButton({
 
 export function DiagramViewport({ config, caption }: DiagramViewportProps) {
   const reactId = useId().replace(/:/g, '');
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useMotionPreference();
   const [viewIndex, setViewIndex] = useState(0);
   const inline = useDiagramCamera();
   const modal = useDiagramCamera();
@@ -574,7 +576,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
     onClose: closeFullscreen,
     initialFocusRef: modalCloseRef,
     returnFocusRef: expandButtonRef,
-    backgroundElementId: 'app-shell-root',
+    backgroundElementIds: DIAGRAM_BACKGROUND_IDS,
   });
 
   const { mode: modalMode, zoom: zoomModal, reset: resetModal } = modal;
@@ -614,7 +616,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
       zoom,
     }: DiagramCamera
   ) => (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3.5 compact:px-[4.5vw] py-2 sm:px-4 [@media(max-height:500px)]:py-1.5">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 compact:px-[4.5vw] py-2 sm:px-4 [@media(max-height:500px)]:py-1.5">
       {/* Left: View tabs or view label */}
       <div className="flex flex-wrap items-center gap-2">
         {config.views.length > 1 ? (
@@ -669,7 +671,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
       </div>
 
       {/* Right: Diagram/Steps toggle + Zoom + Fullscreen controls */}
-      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 font-mono text-[11px]">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1 font-mono text-[11px] sm:gap-1.5">
         {/* Display mode toggle: Diagram vs Steps */}
         <div
           role="group"
@@ -681,7 +683,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             aria-pressed={displayMode === 'diagram'}
             onClick={() => (selectedNodeId ? reveal() : setDisplayMode('diagram'))}
             className={cn(
-              'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 compact:px-[3vw] text-[11px] font-medium transition-colors sm:h-6',
+              'inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full px-1.5 compact:px-[2.5vw] text-[11px] font-medium transition-colors sm:min-h-0 sm:h-6 sm:px-2.5',
               displayMode === 'diagram'
                 ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -695,7 +697,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             aria-pressed={displayMode === 'steps'}
             onClick={() => setDisplayMode('steps')}
             className={cn(
-              'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-2.5 compact:px-[3vw] text-[11px] font-medium transition-colors sm:h-6',
+              'inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-full px-1.5 compact:px-[2.5vw] text-[11px] font-medium transition-colors sm:min-h-0 sm:h-6 sm:px-2.5',
               displayMode === 'steps'
                 ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -737,7 +739,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
             type="button"
             onClick={reset}
             aria-label="Reset zoom and pan"
-            title="Fit to screen"
+            title={fullscreen ? 'Fit to screen' : 'Reset diagram to 100%'}
             className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] sm:h-7 sm:w-7 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -750,7 +752,10 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
           onClick={() => (fullscreen ? closeFullscreen() : openFullscreen())}
           aria-label={fullscreen ? 'Close fullscreen diagram' : 'Expand diagram fullscreen'}
           title={fullscreen ? 'Close (Esc)' : 'Expand fullscreen'}
-          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] sm:h-7 sm:px-2.5 [@media(pointer:coarse)]:h-10"
+          className={cn(
+            'inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] sm:h-7 sm:px-2.5 [@media(pointer:coarse)]:h-10',
+            fullscreen ? 'px-3' : 'w-10 px-0 sm:w-auto'
+          )}
         >
           {fullscreen ? (
             <>
@@ -825,7 +830,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
                 </p>
                 <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[var(--text-muted)]">
                   <MousePointerClick className="h-3.5 w-3.5 text-[var(--accent-secondary)]" />
-                  Click any node or switch to Steps · Expand to zoom &amp; pan
+                  Select a node, drag to explore, or use Steps.
                 </span>
               </motion.div>
             )}

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Calendar, Clock, RefreshCw } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
-import { StickyToc } from '@/components/mdx/sticky-toc';
+import { MobileToc, StickyToc } from '@/components/mdx/sticky-toc';
 import { mdxComponents } from '@/components/mdx/mdx-components';
 import { JsonLd } from '@/components/seo/json-ld';
 import { compileMdxContent, getAllArticles, getArticleBySlug } from '@/lib/mdx';
@@ -109,8 +109,11 @@ export default async function ArticleDetailPage({ params }: ArticleDetailProps) 
       </header>
 
       <div className="mt-12 grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_220px]">
-        <div className="prose-mdx min-w-0">
-          <MDXContent components={mdxComponents} />
+        <div className="min-w-0">
+          <MobileToc headings={headings} />
+          <div className="prose-mdx min-w-0">
+            <MDXContent components={mdxComponents} />
+          </div>
         </div>
         <StickyToc headings={headings} />
       </div>

@@ -68,6 +68,16 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
         [],
         `${rel}: broken TOC anchor(s) not matching any rendered heading ID: ${broken.join(', ')}`
       );
+
+      // Also verify collapsible Mobile TOC (<details data-mobile-toc>) has 100% anchor parity
+      const mobileTocMatch = html.match(/<details[^>]*data-mobile-toc[\s\S]*?<\/details>/);
+      assert.ok(mobileTocMatch, `${rel}: missing collapsible MobileToc <details data-mobile-toc>`);
+      const mobileHrefs = [...mobileTocMatch[0].matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+      assert.deepEqual(
+        mobileHrefs,
+        hrefs,
+        `${rel}: MobileToc links must match desktop StickyToc heading anchors`
+      );
       totalLinks += hrefs.length;
     }
 

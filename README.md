@@ -55,7 +55,8 @@ npm test
 | `tests/e2e/contact-validation.spec.ts` | Draft validation, delayed 400/503/200, focus inside and outside the form and mobile drawer, in both themes |
 | `tests/e2e/diagram-viewport.spec.ts` | Inline vs fullscreen architecture diagram camera isolation, selection persistence across Escape/resize/orientation, manual drag & reset |
 | `tests/e2e/diagram-accessibility.spec.ts` | Architecture diagram keyboard navigation (`Home`/`End`/arrows), focus visibility, ARIA labels, fullscreen `inert` focus trap & restoration |
-| `tests/e2e/project-evidence.spec.ts` | Project technical walkthrough rendering, evidence asset integrity, and Study-Hub grading showcase verification |
+| `tests/e2e/project-evidence.spec.ts` | Project technical walkthrough rendering, `MobileToc` collapsible `<details>` (`< 1280px` vs `StickyToc`), Diagram toolbar `390px` touch targets, Glasses CTA single-row alignment (`1280–1440px`), `GID-402` ASCII alignment, and Study-Hub grading showcase |
+| `tests/e2e/navigation-state.spec.ts` | Mobile Drawer full-viewport modal + `inert` lock (`app-shell-main`, `mobile-site-header`, `skip-to-main`), desktop resize cleanup, `/projects` & `/articles` URL filter/search sync (UTM + special chars + `Clear filters`), and Reduced-Motion Hero skipping Three.js chunk download |
 | `tests/e2e/portfolio.spec.ts` | Core Playwright Chromium & `@axe-core/playwright` browser tests (`npm run test:browser` on `127.0.0.1:3105`): no-JS homepage & Contact multipart, cross-timezone `/articles` UTC hydration, spoofed vs verified `contact_flash` URL cleanup, live validation banner + Dark/Light `axe-core`, inline `390×844` `Steps → Locate`, fullscreen modal fit, cross-route drawer focus, `320px` `150%` scaling, and `0`-violation WCAG 2.1 AA audits across all 12 sitemap routes × Dark + Light |
 
 ---

@@ -130,10 +130,10 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
                 </ul>
 
                 {/* Primary Actions: Case Study + GitHub + Live Demo */}
-                <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:mt-6 sm:gap-3">
+                <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:mt-6 sm:gap-3 @min-[75rem]/page:gap-2">
                   <Link
                     href={`/projects/${project.slug}`}
-                    className="btn-tactile group inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-5 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent-primary-fg)]"
+                    className="btn-tactile group inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-5 py-2.5 font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent-primary-fg)] @min-[75rem]/page:gap-1.5 @min-[75rem]/page:px-4 @min-[75rem]/page:whitespace-nowrap"
                   >
                     Read Case Study
                     <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
@@ -144,7 +144,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
                       href={project.githubUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 font-mono text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 font-mono text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] @min-[75rem]/page:px-3.5 @min-[75rem]/page:whitespace-nowrap"
                     >
                       <Github className="h-3.5 w-3.5" />
                       GitHub
@@ -156,7 +156,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
                       href={project.liveUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 font-mono text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 font-mono text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] @min-[75rem]/page:px-3.5 @min-[75rem]/page:whitespace-nowrap"
                     >
                       Live Demo
                       <ArrowUpRight className="h-3.5 w-3.5" />

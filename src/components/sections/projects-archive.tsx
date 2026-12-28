@@ -1,17 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Github } from 'lucide-react';
 import { TiltFrame } from '@/components/ui/tilt-frame';
+import { useMotionPreference } from '@/hooks/use-motion-preference';
 import type { ProjectFrontmatter } from '@/lib/mdx';
 import { PROJECT_DISCIPLINES, type ProjectDiscipline } from '@/lib/project-disciplines';
 import { cn } from '@/lib/utils';
 
 const CATEGORIES = ['All', ...PROJECT_DISCIPLINES] as const;
 type CategoryFilter = (typeof CATEGORIES)[number];
+
+function normalizeCategory(raw: string | null): CategoryFilter {
+  if (raw && (CATEGORIES as readonly string[]).includes(raw)) {
+    return raw as CategoryFilter;
+  }
+  return 'All';
+}
 
 function matchesFilter(project: ProjectFrontmatter, category: CategoryFilter): boolean {
   if (category === 'All') return true;
@@ -21,7 +29,31 @@ function matchesFilter(project: ProjectFrontmatter, category: CategoryFilter): b
 export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }) {
   const [selected, setSelected] = useState<CategoryFilter>('All');
   const [hasFiltered, setHasFiltered] = useState(false);
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useMotionPreference();
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const raw = new URLSearchParams(window.location.search).get('category');
+      setSelected(normalizeCategory(raw));
+    };
+
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, []);
+
+  function handleSelectCategory(category: CategoryFilter) {
+    setHasFiltered(true);
+    setSelected(category);
+
+    const url = new URL(window.location.href);
+    if (category === 'All') {
+      url.searchParams.delete('category');
+    } else {
+      url.searchParams.set('category', category);
+    }
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
 
   const filtered = projects.filter((project) => matchesFilter(project, selected));
 
@@ -41,10 +73,7 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
               key={category}
               type="button"
               aria-pressed={active}
-              onClick={() => {
-                setHasFiltered(true);
-                setSelected(category);
-              }}
+              onClick={() => handleSelectCategory(category)}
               className={cn(
                 'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-xs transition-colors',
                 active

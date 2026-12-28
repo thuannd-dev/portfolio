@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowDown, ArrowRight, FileText, Github, Linkedin, MapPin } from 'lucide-react';
 import { DecoderText } from '@/components/ui/decoder-text';
 import { profile } from '@/data/profile';
+import { useMotionPreference } from '@/hooks/use-motion-preference';
 
 const HeroSphereCanvas = dynamic(
   () => import('@/components/three/hero-sphere-canvas').then((mod) => mod.HeroSphereCanvas),
@@ -18,7 +19,7 @@ const disciplineLayout =
 
 export function HeroSection() {
   const [disciplineIdx, setDisciplineIdx] = useState(0);
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useMotionPreference();
 
   useEffect(() => {
     if (prefersReducedMotion) {
@@ -37,8 +38,23 @@ export function HeroSection() {
       id="intro"
       className="relative flex min-h-[80vh] flex-col justify-between overflow-hidden border-b border-[var(--border-subtle)] bg-tech-dots md:min-h-[90vh]"
     >
-      {/* Lightweight Three.js GLSL WebGL backdrop */}
-      <HeroSphereCanvas />
+      {/* Lightweight Three.js GLSL WebGL backdrop — skipped entirely under prefers-reduced-motion */}
+      {prefersReducedMotion ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(circle at 74% 48%, var(--accent-mint-glow) 0%, var(--accent-glow) 28%, transparent 70%)',
+            }}
+          />
+        </div>
+      ) : (
+        <HeroSphereCanvas />
+      )}
 
       {/* Readability gradient mask on left edge */}
       <div

@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Clock, Github } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { TiltFrame } from '@/components/ui/tilt-frame';
-import { StickyToc } from '@/components/mdx/sticky-toc';
+import { MobileToc, StickyToc } from '@/components/mdx/sticky-toc';
 import { mdxComponents } from '@/components/mdx/mdx-components';
 import { JsonLd } from '@/components/seo/json-ld';
 import { compileMdxContent, getAllProjects, getProjectBySlug } from '@/lib/mdx';
@@ -172,10 +172,13 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
         </TiltFrame>
       </div>
 
-      {/* MDX Content + Sticky TOC */}
+      {/* MDX Content + Mobile & Sticky TOC */}
       <div className="grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_220px]">
-        <div className="prose-mdx min-w-0">
-          <MDXContent components={mdxComponents} />
+        <div className="min-w-0">
+          <MobileToc headings={headings} />
+          <div className="prose-mdx min-w-0">
+            <MDXContent components={mdxComponents} />
+          </div>
         </div>
         <StickyToc headings={headings} />
       </div>

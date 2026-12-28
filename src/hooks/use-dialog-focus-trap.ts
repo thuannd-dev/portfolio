@@ -18,7 +18,7 @@ interface UseDialogFocusTrapOptions {
   initialFocusRef?: RefObject<HTMLElement | null>;
   returnFocusRef?: RefObject<HTMLElement | null>;
   skipReturnFocusRef?: RefObject<boolean>;
-  backgroundElementId?: string;
+  backgroundElementIds?: readonly string[];
 }
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -34,8 +34,8 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 /**
  * Manages modal dialog accessibility:
  * - Locks body scroll
- * - Marks background region `inert` + `aria-hidden="true"`
- * - Moves initial focus inside the dialog
+ * - Moves initial focus inside the dialog BEFORE marking background regions `inert` + `aria-hidden="true"`
+ * - Preserves and restores each background element's prior `inert` / `aria-hidden` state
  * - Traps Tab / Shift+Tab within the dialog
  * - Closes on Escape and restores focus to the triggering element
  */
@@ -46,7 +46,7 @@ export function useDialogFocusTrap({
   initialFocusRef,
   returnFocusRef,
   skipReturnFocusRef,
-  backgroundElementId,
+  backgroundElementIds,
 }: UseDialogFocusTrapOptions) {
   useEffect(() => {
     if (!isOpen) return;
@@ -56,21 +56,42 @@ export function useDialogFocusTrap({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    const bgEl = backgroundElementId
-      ? document.getElementById(backgroundElementId)
-      : null;
-
-    if (bgEl) {
-      bgEl.setAttribute('inert', '');
-      bgEl.setAttribute('aria-hidden', 'true');
-    }
-
-    const focusRaf = requestAnimationFrame(() => {
+    const focusDialog = () => {
       const container = containerRef.current;
-      if (!container) return;
+      if (!container) return false;
       const target = initialFocusRef?.current ?? getFocusableElements(container)[0] ?? container;
       target.focus();
-    });
+      return true;
+    };
+
+    // Move focus inside the dialog BEFORE applying inert/aria-hidden to any ancestor containing previouslyFocused
+    const focusedImmediately = focusDialog();
+
+    const savedBackgrounds: Array<{
+      el: HTMLElement;
+      hadInert: boolean;
+      prevAriaHidden: string | null;
+    }> = [];
+
+    if (backgroundElementIds) {
+      for (const id of backgroundElementIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        savedBackgrounds.push({
+          el,
+          hadInert: el.hasAttribute('inert'),
+          prevAriaHidden: el.getAttribute('aria-hidden'),
+        });
+        el.setAttribute('inert', '');
+        el.setAttribute('aria-hidden', 'true');
+      }
+    }
+
+    const focusRaf = focusedImmediately
+      ? null
+      : requestAnimationFrame(() => {
+          focusDialog();
+        });
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -112,13 +133,21 @@ export function useDialogFocusTrap({
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      cancelAnimationFrame(focusRaf);
+      if (focusRaf !== null) {
+        cancelAnimationFrame(focusRaf);
+      }
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = prevOverflow;
 
-      if (bgEl) {
-        bgEl.removeAttribute('inert');
-        bgEl.removeAttribute('aria-hidden');
+      for (const { el, hadInert, prevAriaHidden } of savedBackgrounds) {
+        if (!hadInert) {
+          el.removeAttribute('inert');
+        }
+        if (prevAriaHidden === null) {
+          el.removeAttribute('aria-hidden');
+        } else {
+          el.setAttribute('aria-hidden', prevAriaHidden);
+        }
       }
 
       const shouldSkipReturn = Boolean(skipReturnFocusRef?.current);
@@ -126,12 +155,21 @@ export function useDialogFocusTrap({
         skipReturnFocusRef.current = false;
       }
 
-      if (!shouldSkipReturn && capturedReturnTarget && typeof capturedReturnTarget.focus === 'function') {
-        requestAnimationFrame(() => capturedReturnTarget.focus());
+      if (
+        !shouldSkipReturn &&
+        capturedReturnTarget &&
+        capturedReturnTarget.isConnected &&
+        typeof capturedReturnTarget.focus === 'function'
+      ) {
+        requestAnimationFrame(() => {
+          if (capturedReturnTarget.isConnected) {
+            capturedReturnTarget.focus();
+          }
+        });
       }
     };
   }, [
-    backgroundElementId,
+    backgroundElementIds,
     containerRef,
     initialFocusRef,
     isOpen,
