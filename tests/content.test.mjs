@@ -89,6 +89,35 @@ function extractBalancedArray(source, startIndex) {
 }
 
 describe('MDX content, diagram graph & public asset integrity', () => {
+  it('keeps the synthetic GraphRAG example to four direct references with separate evidence', () => {
+    const { content } = readMdxFiles(PROJECTS_DIR).find(
+      (p) => p.slug === 'hybrid-graphrag-agent-platform'
+    );
+    const section = content.split('### 5. Illustrative')[1]?.split('\n## ')[0];
+    assert.ok(section?.includes('Synthetic Data'));
+    assert.doesNotMatch(section, /multi[- ]hop/i);
+    const [intro, edges, results] = section.split('```');
+    assert.match(intro, /Graph expansion from `GID-402`/i);
+    assert.match(intro, /SPEC-DB-014/);
+    const rows = edges.trim().split('\n').slice(1);
+    assert.equal(rows.length, 4);
+    for (const [node, verb] of [
+      ['B-ORD-02', 'reads'],
+      ['SCR-ORD-003', 'displays'],
+      ['IT-ORD-019', 'verifies'],
+      ['SCR-ORD-009', 'references'],
+    ]) {
+      assert.ok(rows.some((row) => row.startsWith(node) && row.includes(verb) && row.endsWith('-> GID-402')), node);
+    }
+    const lines = results.split('\n');
+    const batch = lines.find((line) => line.includes('B-ORD-02'));
+    assert.ok(batch);
+    assert.doesNotMatch(batch, /SPEC-IT-019|IT-ORD-019/);
+    assert.match(results, /SCR-ORD-003.*SPEC-UI-003/);
+    assert.match(results, /IT-ORD-019.*SPEC-IT-019/);
+    assert.match(results, /SCR-ORD-009.*unverified/i);
+  });
+
   it('validates all project case studies, frontmatter, seoDescription, images, and diagram variants', () => {
     const projects = readMdxFiles(PROJECTS_DIR);
     assert.ok(projects.length > 0, 'Expected at least one project MDX file');

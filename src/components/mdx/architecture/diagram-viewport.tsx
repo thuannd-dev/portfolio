@@ -999,7 +999,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
       </div>
 
       {caption ? (
-        <figcaption className="text-center font-mono text-xs text-[var(--text-muted)]">
+        <figcaption className="text-center font-mono text-xs text-[var(--text-muted)] compact:[overflow-wrap:break-word]">
           {caption}
         </figcaption>
       ) : null}

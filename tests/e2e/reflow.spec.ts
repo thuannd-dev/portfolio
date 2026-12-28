@@ -8,6 +8,7 @@ const routes = [
   '/articles',
   '/uses',
   '/projects/hybrid-graphrag-agent-platform',
+  '/projects/study-hub',
   '/articles/react-agent-and-mcp-tool-engine',
 ];
 const viewports = [
@@ -35,6 +36,8 @@ const targets = [
   '#experience .uppercase',
   '#highlights .tabular-nums',
   'main :is(h1,h2,h3,h4)',
+  'article header span.rounded-full',
+  'article figure figcaption',
   pill,
 ].join(',');
 
@@ -98,7 +101,7 @@ async function checkWidth(page: Page, percent: number, selector = targets) {
         (el.clientWidth &&
           el.scrollWidth > el.clientWidth + 1 &&
           el.matches(
-            'button,.btn-tactile,[href^="mailto:"],footer a,span,h1,h2,h3,h4,.tabular-nums'
+            'button,.btn-tactile,[href^="mailto:"],footer a,span,figcaption,h1,h2,h3,h4,.tabular-nums'
           ))
       ) {
         issues.push({
@@ -155,6 +158,54 @@ for (const theme of ['dark', 'light'] as const) {
         }
         await page.locator('#test-font').evaluate((el) => el.remove());
       }
+    }
+  });
+}
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`Study-Hub fits every frame when text returns from 200% to 100% (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/projects/study-hub', { waitUntil: 'networkidle' });
+    const caption = page.locator('article figure figcaption').filter({ hasText: 'CacheRepository' });
+    await expect(caption).toBeVisible();
+
+    for (const width of [320, 375, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const samples = await caption.evaluate(async (el) => {
+        const root = document.documentElement;
+        const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const measure = () => ({
+          page: root.scrollWidth,
+          viewport: root.clientWidth,
+          text: el.scrollWidth,
+          box: el.clientWidth,
+          font: getComputedStyle(el).fontSize,
+        });
+        root.style.setProperty('font-size', '200%', 'important');
+        await document.fonts.ready;
+        for (let i = 0; i < 6; i++) await frame();
+        const large = measure();
+
+        // Waiting for a settled layout here would miss the one-frame overflow.
+        root.style.setProperty('font-size', '100%', 'important');
+        const frames = [];
+        for (let i = 0; i < 12; i++) {
+          await frame();
+          frames.push(measure());
+        }
+        root.style.removeProperty('font-size');
+        return { large, frames };
+      });
+      expect(samples.large.font).toBe('24px');
+      expect(samples.frames.at(-1)?.font).toBe('12px');
+      const overflow = samples.frames.flatMap((sample, index) =>
+        sample.page > sample.viewport || sample.text > sample.box
+          ? [{ frame: index + 1, ...sample }]
+          : []
+      );
+      expect.soft(overflow, `Transient overflow at ${width}px`).toEqual([]);
     }
   });
 }

@@ -112,6 +112,42 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
     );
   });
 
+  it('renders the synthetic question, graph and review steps in order at the existing anchor', () => {
+    const html = readBuiltHtml('projects/hybrid-graphrag-agent-platform.html');
+    const id = '5-illustrative-end-to-end-traceability-walkthrough-synthetic-data';
+    assert.ok(html.includes(`href="#${id}"`));
+    const section = html.split(`<h3 id="${id}"`)[1]?.split('<h2')[0];
+    assert.ok(section);
+    const question = section.match(/<blockquote[\s\S]*?<\/blockquote>/)?.[0];
+    assert.ok(question && section.indexOf(question) < section.indexOf('<pre'));
+    assert.match(question, /HOLD[\s\S]*truncat/i);
+    const [graph, conclusion] = section.split('</pre>');
+    assert.match(graph.split('<pre')[1], /GID-402/);
+    assert.match(conclusion, /SPEC-UI-003[\s\S]*SPEC-IT-019[\s\S]*unverified/i);
+  });
+
+  it('uses the Study-Hub grading illustration for Open Graph, Twitter and TechArticle', () => {
+    const rel = 'projects/study-hub.html';
+    const html = readBuiltHtml(rel);
+    const { data } = matter(fs.readFileSync(path.join(ROOT, 'content/projects/study-hub.mdx'), 'utf8'));
+    const meta = (key) =>
+      html.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]+)"`))?.[1];
+    const url = SITE_URL + data.coverImage;
+    assert.equal(meta('og:image'), url);
+    assert.equal(meta('og:image:secure_url'), url);
+    assert.equal(meta('twitter:image'), url);
+    assert.equal(meta('og:image:alt'), data.coverAlt);
+    assert.equal(meta('twitter:image:alt'), data.coverAlt);
+    assert.match(data.coverAlt, /16.*20.*8.*10/);
+    const png = fs.readFileSync(path.join(ROOT, 'public', data.coverImage));
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.equal(meta('og:image:type'), 'image/png');
+    assert.equal(Number(meta('og:image:width')), png.readUInt32BE(16));
+    assert.equal(Number(meta('og:image:height')), png.readUInt32BE(20));
+    const article = parseJsonLdTypes(html, rel).graph.find((node) => node['@type'] === 'TechArticle');
+    assert.deepEqual(article.image, [url]);
+  });
+
   it('embeds valid Schema.org JSON-LD on homepage, case studies, and articles', () => {
     const homeHtml = readBuiltHtml('index.html');
     const homeLd = parseJsonLdTypes(homeHtml, 'index.html');

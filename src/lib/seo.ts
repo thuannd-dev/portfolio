@@ -5,6 +5,12 @@ export const SITE_URL = profile.siteUrl.replace(/\/$/, '');
 export const DEFAULT_OG_IMAGE_PATH = '/images/og-cover-v2.jpg';
 export const DEFAULT_OG_IMAGE_URL = `${SITE_URL}${DEFAULT_OG_IMAGE_PATH}`;
 
+// Only publish dimensions for assets whose actual sizes are known.
+const socialImageDetails: Record<string, { width: number; height: number; type: string }> = {
+  [DEFAULT_OG_IMAGE_PATH]: { width: 1200, height: 630, type: 'image/jpeg' },
+  '/images/studyhub-grading.png': { width: 1200, height: 630, type: 'image/png' },
+};
+
 interface PageMetadataOptions {
   path: string;
   title?: string;
@@ -31,7 +37,7 @@ export function buildPageMetadata({
   const resolvedImageUrl = imagePath.startsWith('http')
     ? imagePath
     : `${SITE_URL}${imagePath.startsWith('/') ? imagePath : `/${imagePath}`}`;
-  const isDefaultCover = imagePath === DEFAULT_OG_IMAGE_PATH;
+  const alt = imageAlt ?? `${profile.name} — AI & Full-Stack Software Engineer Portfolio`;
   const fullTitle = title
     ? `${title} · ${profile.name}`
     : `${profile.name} — Software Engineer (.NET, Python & AI)`;
@@ -55,8 +61,8 @@ export function buildPageMetadata({
         {
           url: resolvedImageUrl,
           secureUrl: resolvedImageUrl,
-          ...(isDefaultCover ? { width: 1200, height: 630, type: 'image/jpeg' } : {}),
-          alt: imageAlt ?? `${profile.name} — AI & Full-Stack Software Engineer Portfolio`,
+          ...socialImageDetails[imagePath],
+          alt,
         },
       ],
     },
@@ -64,7 +70,8 @@ export function buildPageMetadata({
       card: 'summary_large_image',
       title: fullTitle,
       description,
-      images: [resolvedImageUrl],
+      images:
+        imagePath === DEFAULT_OG_IMAGE_PATH ? [resolvedImageUrl] : [{ url: resolvedImageUrl, alt }],
     },
   };
 }

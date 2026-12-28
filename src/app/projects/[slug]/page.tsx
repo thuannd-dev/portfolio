@@ -25,17 +25,15 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
   if (!project) return { title: 'Project Not Found' };
 
   const title = `${project.meta.title} — Case Study`;
-  const ogImage = project.meta.coverImage.endsWith('.svg')
-    ? DEFAULT_OG_IMAGE_PATH
-    : project.meta.coverImage;
+  const useDefaultCover = project.meta.coverImage.endsWith('.svg');
 
   return buildPageMetadata({
     path: `/projects/${slug}`,
     title,
     description: project.meta.seoDescription,
     type: 'article',
-    imagePath: ogImage,
-    imageAlt: project.meta.coverAlt,
+    imagePath: useDefaultCover ? DEFAULT_OG_IMAGE_PATH : project.meta.coverImage,
+    imageAlt: useDefaultCover ? undefined : project.meta.coverAlt,
   });
 }
 
@@ -118,7 +116,7 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
             {project.meta.techStack.map((tech) => (
               <span
                 key={tech}
-                className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-xs text-[var(--text-primary)]"
+                className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-xs text-[var(--text-primary)] compact:max-w-full compact:[overflow-wrap:anywhere]"
               >
                 {tech}
               </span>
