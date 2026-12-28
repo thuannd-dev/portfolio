@@ -2,7 +2,10 @@
    spacing from the space left between them, keeping the original type tiers. */
 .links {
   display: flex;
-  flex: none;
+  /* Let the nav constrain the stack when glyph advances round differently
+     across platforms. Keep the intrinsic size when all labels fit. */
+  flex: 0 1 auto;
+  min-height: 0;
   flex-direction: column;
   align-items: center;
   margin-block: auto;
@@ -12,6 +15,10 @@
 }
 
 .links > a {
+  /* Each centered label can use its own inline padding before the menu
+     needs to scroll. Keep the vertical text on a single line. */
+  min-height: 0;
+  white-space: nowrap;
   /* Vertical writing makes inline padding consume height. Share spare
      space between both ends of the seven labels, up to the original 8px. */
   padding-inline: clamp(0px, (100cqh - 322px) / 14, 8px);

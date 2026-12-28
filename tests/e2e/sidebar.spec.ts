@@ -78,3 +78,38 @@ test('Contact stays reachable by keyboard and pointer across the 840px breakpoin
   await contact.click();
   await expect(page).toHaveURL(/\/contact$/);
 });
+
+test('wider glyph advances at 840px do not hide Contact or trigger focus scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 840 });
+  await page.goto('/contact');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const nav = page.getByRole('navigation', { name: 'Site sections' });
+  const contact = nav.getByRole('link', { name: 'Contact' });
+
+  // An extra 0.4px per character reproduces the Linux failure on Windows.
+  // Apply it after font load so this also exercises a live layout change.
+  await nav.getByRole('link').evaluateAll((links) => {
+    for (const link of links) {
+      link.style.letterSpacing = 'calc(0.18em + 0.4px)';
+    }
+  });
+  const checkFit = async () => {
+    const overflow = await nav.evaluate((menu) => {
+      const clip = menu.getBoundingClientRect();
+      const edges = Array.from(menu.querySelectorAll('a')).flatMap((link) => {
+        const box = link.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(document.createTreeWalker(link, NodeFilter.SHOW_TEXT).nextNode()!);
+        const label = text.getBoundingClientRect();
+        return [clip.top - box.top, box.bottom - clip.bottom, box.top - label.top, label.bottom - box.bottom];
+      });
+      return Math.max(menu.scrollTop, menu.scrollHeight - menu.clientHeight, ...edges);
+    });
+    expect(overflow).toBe(0);
+  };
+  await checkFit();
+  await nav.getByRole('link', { name: 'Uses' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(contact).toBeFocused();
+  await checkFit();
+});
