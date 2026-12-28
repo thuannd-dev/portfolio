@@ -55,6 +55,37 @@ test.use({ reducedMotion: 'reduce', colorScheme: 'dark', deviceScaleFactor: 1 })
 
 const isWin32 = process.platform === 'win32';
 
+test('local fonts render Latin and Vietnamese at every portfolio weight', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  const external: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'font' && new URL(request.url()).origin !== origin) {
+      external.push(request.url());
+    }
+  });
+  await page.goto('/contact');
+  const missing = await page.evaluate(async () => {
+    const families = {
+      'Space Grotesk': [500, 600, 700],
+      Inter: [400, 500, 600],
+      'JetBrains Mono': [400, 500, 700],
+    };
+    const failures: string[] = [];
+    for (const [family, weights] of Object.entries(families)) {
+      for (const weight of weights) {
+        const font = `${weight} 16px "${family}"`;
+        for (const sample of ['A', 'Ậ']) {
+          const faces = await document.fonts.load(font, sample);
+          if (!faces.some((face) => face.status === 'loaded')) failures.push(font + ' ' + sample);
+        }
+      }
+    }
+    return failures;
+  });
+  expect(missing).toEqual([]);
+  expect(external).toEqual([]);
+});
+
 function centerY(rect: { y: number; height: number }) {
   return rect.y + rect.height / 2;
 }

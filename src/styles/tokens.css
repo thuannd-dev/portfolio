@@ -5,6 +5,9 @@
 
 :root {
   /* Typography */
+  --font-space-grotesk: "Space Grotesk", "Space Grotesk Fallback";
+  --font-inter: "Inter", "Inter Fallback";
+  --font-jetbrains-mono: "JetBrains Mono", "JetBrains Mono Fallback";
   --font-display: var(--font-space-grotesk), system-ui, -apple-system, sans-serif;
   --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;

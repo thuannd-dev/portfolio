@@ -88,6 +88,20 @@ function extractBalancedArray(source, startIndex) {
   throw new Error('Unterminated array in diagram-configs.ts');
 }
 
+it('the root layout and typography build without Google Fonts network access', () => {
+  const layout = fs.readFileSync(path.join(ROOT, 'src/app/layout.tsx'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'src/styles/fonts.css'), 'utf8');
+  assert.doesNotMatch(layout, /next\/font\/google/);
+  assert.doesNotMatch(css, /https?:\/\//);
+
+  const files = new Set([...css.matchAll(/url\(["']?([^"'\s)]+)/g)].map((match) => match[1]));
+  assert.ok(files.size > 0, 'Expected local font assets');
+  for (const file of files) {
+    const data = fs.readFileSync(path.join(ROOT, 'src/styles', file));
+    assert.equal(data.toString('ascii', 0, 4), 'wOF2', file);
+  }
+});
+
 describe('MDX content, diagram graph & public asset integrity', () => {
   it('keeps the synthetic GraphRAG example to four direct references with separate evidence', () => {
     const { content } = readMdxFiles(PROJECTS_DIR).find(
