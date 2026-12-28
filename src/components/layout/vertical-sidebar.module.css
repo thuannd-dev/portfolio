@@ -13,8 +13,8 @@
 
 .links > a {
   /* Vertical writing makes inline padding consume height. Share spare
-     space between both ends of the seven labels, up to the original 8px. */
-  padding-inline: clamp(0px, (100cqh - 322px) / 14, 8px);
+     space between both ends of the seven labels, up to 7px. */
+  padding-inline: clamp(0px, (100cqh - 322px) / 14, 7px);
 }
 
 @media (min-height: 660px) {
@@ -43,8 +43,8 @@
 @media (min-height: 840px) {
   @container rail (height >= 560px) {
     .links {
-      /* Seven links plus the nav padding take 528px before the six gaps. */
-      gap: clamp(4px, (100cqh - 528px) / 6, 16px);
+      /* Seven links plus the nav padding take 534px before the six gaps. */
+      gap: clamp(4px, (100cqh - 534px) / 6, 16px);
       font-size: 11px;
       letter-spacing: 0.18em;
     }
