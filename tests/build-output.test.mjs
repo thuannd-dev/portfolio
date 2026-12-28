@@ -110,6 +110,17 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
       null,
       '_not-found.html must not inherit a canonical URL pointing to the homepage'
     );
+    const notFoundTitle = notFoundHtml.match(/<title>([^<]+)<\/title>/)?.[1];
+    assert.equal(
+      notFoundTitle,
+      'Page Not Found',
+      '_not-found.html must emit its own "Page Not Found" title instead of inheriting the Home title'
+    );
+    assert.match(
+      notFoundHtml,
+      /<meta name="robots" content="[^"]*noindex/i,
+      '_not-found.html must include robots noindex'
+    );
   });
 
   it('renders the synthetic question, graph and review steps in order at the existing anchor', () => {
@@ -170,12 +181,56 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
       'Person JSON-LD must not claim alumniOf before graduation'
     );
 
+    const sitemapXml = readBuiltHtml('sitemap.xml.body');
+    const sitemapEntries = sitemapXml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
+    const getSitemapLastmod = (routePath) => {
+      const targetLoc = `<loc>${SITE_URL}${routePath}</loc>`;
+      const entry = sitemapEntries.find((item) => item.includes(targetLoc));
+      assert.ok(entry, `sitemap.xml missing <url> entry for ${routePath}`);
+      return entry.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1];
+    };
+    const decodeHtmlEntities = (value) =>
+      value
+        ?.replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#x27;|&#39;/g, "'")
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>');
+
     for (const slug of projectSlugs) {
       const rel = `projects/${slug}.html`;
-      const ld = parseJsonLdTypes(readBuiltHtml(rel), rel);
+      const html = readBuiltHtml(rel);
+      const ld = parseJsonLdTypes(html, rel);
       assert.ok(ld.types.includes('TechArticle'), `${rel}: missing TechArticle JSON-LD`);
       assert.ok(ld.types.includes('BreadcrumbList'), `${rel}: missing BreadcrumbList JSON-LD`);
+
+      const { data: fm } = matter(
+        fs.readFileSync(path.join(ROOT, 'content', 'projects', `${slug}.mdx`), 'utf8')
+      );
+      if (fm.updatedAt) {
+        const techArticle = ld.graph.find((n) => n['@type'] === 'TechArticle');
+        const modifiedMeta = html.match(
+          /<meta property="article:modified_time" content="([^"]+)"/
+        )?.[1];
+        assert.equal(
+          modifiedMeta,
+          fm.updatedAt,
+          `${rel}: missing or mismatched article:modified_time meta tag`
+        );
+        assert.equal(
+          techArticle.dateModified,
+          fm.updatedAt,
+          `${rel}: JSON-LD dateModified must match updatedAt`
+        );
+        assert.equal(
+          getSitemapLastmod(`/projects/${slug}`),
+          new Date(fm.updatedAt).toISOString(),
+          `sitemap.xml lastmod for /projects/${slug} must match updatedAt ${fm.updatedAt}`
+        );
+      }
     }
+
+    const defaultBrandAlt = 'Nguyen Duong Thuan — AI & Full-Stack Software Engineer Portfolio';
 
     for (const slug of articleSlugs) {
       const rel = `articles/${slug}.html`;
@@ -191,6 +246,28 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
       const expectedModified = fm.updatedAt ?? fm.publishedAt;
       assert.equal(blog.datePublished, fm.publishedAt, `${rel}: JSON-LD datePublished mismatch`);
       assert.equal(blog.dateModified, expectedModified, `${rel}: JSON-LD dateModified must match updatedAt`);
+      assert.equal(
+        getSitemapLastmod(`/articles/${slug}`),
+        new Date(expectedModified).toISOString(),
+        `sitemap.xml lastmod for /articles/${slug} must match ${expectedModified}`
+      );
+
+      const ogAlt = decodeHtmlEntities(
+        html.match(/<meta property="og:image:alt" content="([^"]+)"/)?.[1]
+      );
+      const twAlt = decodeHtmlEntities(
+        html.match(/<meta name="twitter:image:alt" content="([^"]+)"/)?.[1]
+      );
+      assert.equal(
+        ogAlt,
+        defaultBrandAlt,
+        `${rel}: shared og-cover-v2.jpg must use the brand cover alt instead of the article title`
+      );
+      assert.equal(
+        twAlt,
+        defaultBrandAlt,
+        `${rel}: twitter:image:alt must match og:image:alt on shared brand cover`
+      );
 
       if (fm.updatedAt) {
         const modifiedMeta = html.match(

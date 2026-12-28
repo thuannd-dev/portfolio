@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { ArrowUpRight, FileText, MapPin, Phone } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
 import { ContactForm } from '@/components/sections/contact-form';
 import { profile } from '@/data/profile';
+import { CONTACT_FLASH_COOKIE, resolveVerifiedContactStatus } from '@/lib/contact-flash';
 import { buildPageMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = buildPageMetadata({
@@ -19,9 +21,12 @@ interface ContactPageProps {
 }
 
 export default async function ContactPage({ searchParams }: ContactPageProps) {
-  const params = await searchParams;
-  const initialStatus = typeof params.status === 'string' ? params.status : undefined;
-  const initialCode = typeof params.code === 'string' ? params.code : undefined;
+  const [params, cookieStore] = await Promise.all([searchParams, cookies()]);
+  const rawStatus = typeof params.status === 'string' ? params.status : undefined;
+  const flashCookie = cookieStore.get(CONTACT_FLASH_COOKIE)?.value;
+  const initialStatus = resolveVerifiedContactStatus(rawStatus, flashCookie);
+  const initialCode =
+    initialStatus === 'error' && typeof params.code === 'string' ? params.code : undefined;
 
   return (
     <div className="mx-auto max-w-[var(--container-max)] px-6 compact:px-[7.5vw] py-20 md:px-12 md:py-28">

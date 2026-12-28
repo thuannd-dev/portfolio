@@ -34,6 +34,7 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
     type: 'article',
     imagePath: useDefaultCover ? DEFAULT_OG_IMAGE_PATH : project.meta.coverImage,
     imageAlt: useDefaultCover ? undefined : project.meta.coverAlt,
+    modifiedTime: project.meta.updatedAt,
   });
 }
 
@@ -83,32 +84,37 @@ export default async function ProjectDetailPage({ params }: ProjectPageProps) {
         </div>
 
         {/* Structured Metadata Strip */}
-        <dl className="grid grid-cols-2 gap-4 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 font-mono text-xs sm:grid-cols-4">
-          <div>
-            <dt className="uppercase tracking-wider text-[var(--text-muted)]">Role</dt>
-            <dd className="mt-1 font-medium text-[var(--text-primary)]">{project.meta.role}</dd>
-          </div>
-          <div>
-            <dt className="uppercase tracking-wider text-[var(--text-muted)]">Timeline</dt>
-            <dd className="mt-1 font-medium text-[var(--text-primary)]">
-              {project.meta.year}
-              {project.meta.timeline ? ` · ${project.meta.timeline}` : ''}
-            </dd>
-          </div>
-          <div>
-            <dt className="uppercase tracking-wider text-[var(--text-muted)]">Impact</dt>
-            <dd className="mt-1 font-medium text-[var(--accent-secondary)]">
-              {project.meta.highlightMetric || 'Production Ready'}
-            </dd>
-          </div>
-          <div>
-            <dt className="uppercase tracking-wider text-[var(--text-muted)]">Read Time</dt>
-            <dd className="mt-1 inline-flex items-center gap-1 font-medium text-[var(--text-primary)]">
-              <Clock className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              {project.readingTime}
-            </dd>
-          </div>
-        </dl>
+        <div className="@container/meta">
+          <dl className="grid grid-cols-1 gap-4 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 compact:px-[5vw] font-mono text-xs @min-[16rem]/meta:grid-cols-2 sm:@min-[36rem]/meta:grid-cols-4">
+            <div className="min-w-0">
+              <dt className="uppercase tracking-wider text-[var(--text-muted)]">Role</dt>
+              <dd className="mt-1 break-words compact:[overflow-wrap:anywhere] font-medium text-[var(--text-primary)]">
+                {project.meta.role}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="uppercase tracking-wider text-[var(--text-muted)]">Timeline</dt>
+              <dd className="mt-1 break-words font-medium text-[var(--text-primary)]">
+                {project.meta.timeline || project.meta.year}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="uppercase tracking-wider text-[var(--text-muted)]">
+                Engineering Focus
+              </dt>
+              <dd className="mt-1 break-words compact:[overflow-wrap:anywhere] font-medium text-[var(--accent-secondary)]">
+                {project.meta.highlightMetric}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="uppercase tracking-wider text-[var(--text-muted)]">Read Time</dt>
+              <dd className="mt-1 inline-flex max-w-full flex-wrap items-center gap-1 font-medium text-[var(--text-primary)]">
+                <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+                <span>{project.readingTime}</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
 
         {/* Links + Stack */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">

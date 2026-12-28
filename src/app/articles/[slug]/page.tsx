@@ -28,7 +28,6 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
     title: article.meta.title,
     description: article.meta.seoDescription,
     type: 'article',
-    imageAlt: article.meta.title,
     publishedTime: article.meta.publishedAt,
     modifiedTime: article.meta.updatedAt,
   });

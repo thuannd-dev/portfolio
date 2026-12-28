@@ -70,8 +70,7 @@ export function buildPageMetadata({
       card: 'summary_large_image',
       title: fullTitle,
       description,
-      images:
-        imagePath === DEFAULT_OG_IMAGE_PATH ? [resolvedImageUrl] : [{ url: resolvedImageUrl, alt }],
+      images: [{ url: resolvedImageUrl, alt }],
     },
   };
 }

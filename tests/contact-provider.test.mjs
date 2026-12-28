@@ -4,6 +4,11 @@ import {
   buildResendIdempotencyKey,
   dispatchContactProvider,
 } from '../src/lib/contact-providers.ts';
+import {
+  buildContactFlashSetCookie,
+  isHttpsRequest,
+  resolveVerifiedContactStatus,
+} from '../src/lib/contact-flash.ts';
 import { getContactValidationBanner } from '../src/lib/contact.ts';
 import { formatCalendarDate } from '../src/lib/date.ts';
 
@@ -251,7 +256,7 @@ describe('Provider receipts and delivery boundaries', () => {
       return result;
     }
 
-    for (const value of [null, {}, [valid], 'ok', ...invalid]) {
+    for (const value of [null, {}, { ok: true }, [valid], 'ok', ...invalid]) {
       it(provider + ' rejects HTTP 200 with ' + JSON.stringify(value), async () => {
         const result = await sendOnce(() => Response.json(value));
         assert.equal(result.status, 502);
@@ -318,5 +323,71 @@ describe('Provider receipts and delivery boundaries', () => {
     assert.ok(keys[0]);
     assert.equal(keys[0], keys[1]);
     assert.notEqual(keys[1], keys[2]);
+  });
+
+  it('derives HTTPS detection, contact_flash Set-Cookie flags, and verified flash status accurately', () => {
+    assert.equal(isHttpsRequest(new Request('http://127.0.0.1:3005/api/contact')), false);
+    assert.equal(isHttpsRequest(new Request('https://thuannd.cv/api/contact')), true);
+    assert.equal(
+      isHttpsRequest(
+        new Request('http://127.0.0.1:3005/api/contact', {
+          headers: { 'x-forwarded-proto': 'https, http' },
+        })
+      ),
+      true
+    );
+    assert.equal(
+      isHttpsRequest(
+        new Request('https://thuannd.cv/api/contact', {
+          headers: { 'x-forwarded-proto': 'http' },
+        })
+      ),
+      false
+    );
+
+    function parseSetCookie(header) {
+      const [pair, ...rawAttrs] = header.split(';').map((part) => part.trim());
+      const eqIdx = pair.indexOf('=');
+      const attrs = new Map();
+      for (const attr of rawAttrs) {
+        const idx = attr.indexOf('=');
+        if (idx === -1) {
+          attrs.set(attr.toLowerCase(), true);
+        } else {
+          attrs.set(attr.slice(0, idx).toLowerCase(), attr.slice(idx + 1));
+        }
+      }
+      return {
+        name: pair.slice(0, eqIdx),
+        value: pair.slice(eqIdx + 1),
+        attrs,
+      };
+    }
+
+    const httpCookie = parseSetCookie(buildContactFlashSetCookie('sent', false));
+    assert.equal(httpCookie.name, 'contact_flash');
+    assert.equal(httpCookie.value, 'sent');
+    assert.equal(httpCookie.attrs.get('path'), '/contact');
+    assert.equal(httpCookie.attrs.get('max-age'), '60');
+    assert.equal(httpCookie.attrs.get('httponly'), true);
+    assert.equal(httpCookie.attrs.get('samesite'), 'Lax');
+    assert.equal(httpCookie.attrs.has('secure'), false);
+
+    const httpsCookie = parseSetCookie(buildContactFlashSetCookie('sent', true));
+    assert.equal(httpsCookie.name, 'contact_flash');
+    assert.equal(httpsCookie.value, 'sent');
+    assert.equal(httpsCookie.attrs.get('path'), '/contact');
+    assert.equal(httpsCookie.attrs.get('max-age'), '60');
+    assert.equal(httpsCookie.attrs.get('httponly'), true);
+    assert.equal(httpsCookie.attrs.get('samesite'), 'Lax');
+    assert.equal(httpsCookie.attrs.get('secure'), true);
+
+    assert.equal(resolveVerifiedContactStatus('sent', undefined, true), undefined);
+    assert.equal(resolveVerifiedContactStatus('sent', 'invalid', true), undefined);
+    assert.equal(resolveVerifiedContactStatus('sent', 'demo', true), undefined);
+    assert.equal(resolveVerifiedContactStatus('sent', 'sent', true), 'sent');
+    assert.equal(resolveVerifiedContactStatus('demo', 'demo', true), undefined);
+    assert.equal(resolveVerifiedContactStatus('demo', 'demo', false), 'demo');
+    assert.equal(resolveVerifiedContactStatus('error', undefined, true), 'error');
   });
 });

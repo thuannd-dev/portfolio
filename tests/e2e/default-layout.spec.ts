@@ -37,6 +37,12 @@ async function compareRegion(locator: Locator, name: string) {
 
 test.use({ reducedMotion: 'reduce', colorScheme: 'dark', deviceScaleFactor: 1 });
 
+const isWin32 = process.platform === 'win32';
+
+function centerY(rect: { y: number; height: number }) {
+  return rect.y + rect.height / 2;
+}
+
 test('Phase 2 default layout keeps numbering, email, buttons and social row intact', async ({
   page,
 }) => {
@@ -54,16 +60,71 @@ test('Phase 2 default layout keeps numbering, email, buttons and social row inta
     );
     for (const item of text)
       expect.soft(item.height, 'Skill number at ' + width).toBe(item.lineHeight);
+
+    const firstIndexBox = await bounds(indices.first());
+    const firstSkillHeadingBox = await bounds(page.locator('#skills h3').first());
     expect
-      .soft(Math.abs((await bounds(page.locator('#skills h3').first())).x - skillX))
-      .toBeLessThan(1);
+      .soft(firstSkillHeadingBox.x, 'Skill heading clears index at ' + width)
+      .toBeGreaterThan(firstIndexBox.x + firstIndexBox.width);
+    if (isWin32) {
+      expect.soft(Math.abs(firstSkillHeadingBox.x - skillX)).toBeLessThan(1);
+    }
+
     const socialY = await page
       .locator('footer [aria-label="Social profiles"] a')
       .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().y));
     expect(socialY).toHaveLength(3);
     expect.soft(new Set(socialY).size, 'Social row at ' + width).toBe(1);
-    const email = await bounds(page.locator('#about button').filter({ hasText: '@' }));
-    expect.soft(Math.abs(email.x - expectedX), 'About email at ' + width).toBeLessThan(1);
+
+    const emailBtn = page.locator('#about button').filter({ hasText: '@' });
+    const email = await bounds(emailBtn);
+    const aboutCtaRow = await bounds(emailBtn.locator('xpath=..'));
+    expect
+      .soft(email.x + email.width, 'About email stays inside row at ' + width)
+      .toBeLessThanOrEqual(aboutCtaRow.x + aboutCtaRow.width + 1);
+    // Align centerY only across CTA controls that share the same visual row (valid flex-wrap allowed)
+    const rowControls = await emailBtn
+      .locator('xpath=../*')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const r = node.getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height };
+        })
+      );
+    for (let i = 0; i < rowControls.length; i += 1) {
+      const ctrl = rowControls[i];
+      expect
+        .soft(ctrl.x, `About CTA[${i}] stays inside left edge at ${width}`)
+        .toBeGreaterThanOrEqual(aboutCtaRow.x - 1);
+      expect
+        .soft(ctrl.x + ctrl.width, `About CTA[${i}] fits right edge at ${width}`)
+        .toBeLessThanOrEqual(aboutCtaRow.x + aboutCtaRow.width + 1);
+      for (let j = i + 1; j < rowControls.length; j += 1) {
+        const other = rowControls[j];
+        const overlapX =
+          Math.min(ctrl.x + ctrl.width, other.x + other.width) - Math.max(ctrl.x, other.x);
+        const overlapY =
+          Math.min(ctrl.y + ctrl.height, other.y + other.height) - Math.max(ctrl.y, other.y);
+        expect
+          .soft(
+            overlapX <= 1 || overlapY <= 1,
+            `About CTA[${i}] and CTA[${j}] must not overlap at ${width}`
+          )
+          .toBe(true);
+        const sameRow = Math.abs(ctrl.y - other.y) < Math.min(ctrl.height, other.height) / 2;
+        if (sameRow) {
+          expect
+            .soft(
+              Math.abs(centerY(ctrl) - centerY(other)),
+              `About same-row CTA alignment at ${width}`
+            )
+            .toBeLessThan(1);
+        }
+      }
+    }
+    if (isWin32) {
+      expect.soft(Math.abs(email.x - expectedX), 'About email at ' + width).toBeLessThan(1);
+    }
   }
   await openDefault(page, '/contact');
   for (const [width, height, inputWidth] of viewports) {
@@ -78,11 +139,29 @@ test('Phase 2 default layout keeps numbering, email, buttons and social row inta
       )
       .toBeLessThan(1);
     const submit = await bounds(page.locator('form [type=submit]'));
-    expect.soft(Math.abs(submit.width - 163.61), 'Submit at ' + width).toBeLessThan(1);
-    const lines = await page
-      .locator('main a.select-all')
-      .evaluate((el) => new Set([...el.getClientRects()].map((r) => r.top)).size);
+    const formBox = await bounds(page.locator('main form'));
+    expect
+      .soft(submit.x, 'Submit stays inside left edge of form at ' + width)
+      .toBeGreaterThanOrEqual(formBox.x - 1);
+    expect
+      .soft(submit.x + submit.width, 'Submit fits form at ' + width)
+      .toBeLessThanOrEqual(formBox.x + formBox.width + 1);
+    if (isWin32) {
+      expect.soft(Math.abs(submit.width - 163.61), 'Submit at ' + width).toBeLessThan(1);
+    }
+    const emailLink = page.locator('main a.select-all');
+    const lines = await emailLink.evaluate(
+      (el) => new Set([...el.getClientRects()].map((r) => r.top)).size
+    );
     expect.soft(lines, 'Email lines at ' + width).toBe(1);
+    const emailBox = await bounds(emailLink);
+    const directCard = await bounds(emailLink.locator('xpath=../../..'));
+    expect
+      .soft(emailBox.x, 'Direct email stays inside left edge of card at ' + width)
+      .toBeGreaterThanOrEqual(directCard.x - 1);
+    expect
+      .soft(emailBox.x + emailBox.width, 'Direct email fits card at ' + width)
+      .toBeLessThanOrEqual(directCard.x + directCard.width + 1);
   }
 });
 

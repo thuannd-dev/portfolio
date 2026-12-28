@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 const ROOT = process.cwd();
 const NEXT_BIN = path.join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
+const MOCK_FETCH_PRELOAD = path.join(ROOT, 'tests', 'helpers', 'mock-provider-fetch.mjs');
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://thuannd.cv').replace(
   /\/$/,
   ''
@@ -146,10 +150,42 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
     );
   });
 
-  it('renders accessible SSR status/error banners on /contact?status=... when JS is disabled', async () => {
-    const sentHtml = await (await fetch(`${baseUrl}/contact?status=sent`)).text();
-    assert.match(sentHtml, /role="status"/);
-    assert.match(sentHtml, /Message sent!/);
+  it('requires a matching server-issued contact_flash cookie for SSR success banners while keeping error banners', async () => {
+    // Direct GET ?status=sent without cookie MUST NOT render a fake success banner
+    const spoofedHtml = await (await fetch(`${baseUrl}/contact?status=sent`)).text();
+    assert.doesNotMatch(spoofedHtml, /role="status"/);
+    assert.doesNotMatch(spoofedHtml, /Message sent!/);
+
+    // Wrong cookie value or mismatched cookie/query MUST NOT render success
+    const wrongCookieHtml = await (
+      await fetch(`${baseUrl}/contact?status=sent`, {
+        headers: { cookie: 'contact_flash=invalid' },
+      })
+    ).text();
+    assert.doesNotMatch(wrongCookieHtml, /role="status"/);
+
+    const mismatchedCookieHtml = await (
+      await fetch(`${baseUrl}/contact?status=sent`, {
+        headers: { cookie: 'contact_flash=demo' },
+      })
+    ).text();
+    assert.doesNotMatch(mismatchedCookieHtml, /role="status"/);
+
+    const emptyCookieHtml = await (
+      await fetch(`${baseUrl}/contact?status=sent`, {
+        headers: { cookie: 'contact_flash=' },
+      })
+    ).text();
+    assert.doesNotMatch(emptyCookieHtml, /role="status"/);
+
+    // Matching server-issued flash cookie renders the SSR success banner
+    const verifiedSentHtml = await (
+      await fetch(`${baseUrl}/contact?status=sent`, {
+        headers: { cookie: 'contact_flash=sent' },
+      })
+    ).text();
+    assert.match(verifiedSentHtml, /role="status"/);
+    assert.match(verifiedSentHtml, /Message sent!/);
 
     const errHtml = await (
       await fetch(`${baseUrl}/contact?status=error&code=MAIL_NOT_CONFIGURED`)
@@ -158,8 +194,12 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
     assert.match(errHtml, /role="alert"/);
     assert.match(errHtml, /mailto:thuannd\.dev@gmail\.com/);
 
-    // Production must never expose local dev preview copy via spoofed ?status=demo
-    const demoHtml = await (await fetch(`${baseUrl}/contact?status=demo`)).text();
+    // Production must never expose local dev preview copy via ?status=demo even with a cookie
+    const demoHtml = await (
+      await fetch(`${baseUrl}/contact?status=demo`, {
+        headers: { cookie: 'contact_flash=demo' },
+      })
+    ).text();
     assert.doesNotMatch(demoHtml, /Local dev preview/i);
     assert.doesNotMatch(demoHtml, /role="status"/);
   });
@@ -400,5 +440,180 @@ describe('Contact page & POST /api/contact runtime hardening, no-JS POST & valid
     assert.equal(blocked.json.ok, false);
     assert.equal(blocked.json.code, 'RATE_LIMITED');
     assert.ok(Number(blocked.headers.get('retry-after')) > 0, 'Expected positive Retry-After header');
+  });
+});
+
+describe('POST /api/contact with mocked mail provider: contact_flash cookie, HTTPS Secure & honeypot isolation', () => {
+  let child;
+  let baseUrl;
+  let logFile;
+
+  function readProviderCalls() {
+    if (!fs.existsSync(logFile)) return [];
+    const raw = fs.readFileSync(logFile, 'utf8').trim();
+    if (!raw) return [];
+    return raw.split('\n').map((line) => JSON.parse(line));
+  }
+
+  before(async () => {
+    const port = await getFreePort();
+    baseUrl = `http://127.0.0.1:${port}`;
+    logFile = path.join(
+      os.tmpdir(),
+      `portfolio-contact-mock-${process.pid}-${Date.now()}.jsonl`
+    );
+
+    const preloadUrl = pathToFileURL(MOCK_FETCH_PRELOAD).href;
+    child = spawn(
+      process.execPath,
+      ['--import', preloadUrl, NEXT_BIN, 'start', '-H', '127.0.0.1', '-p', String(port)],
+      {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          NODE_ENV: 'production',
+          NEXT_PUBLIC_SITE_URL: SITE_URL,
+          RESEND_API_KEY: 're_mock_integration_key',
+          WEB3FORMS_ACCESS_KEY: '',
+          CONTACT_RATE_LIMIT_MAX: '20',
+          CONTACT_MOCK_LOG_FILE: logFile,
+          NODE_OPTIONS: `--import=${preloadUrl}`,
+        },
+        stdio: 'ignore',
+      }
+    );
+
+    await waitForServer(`${baseUrl}/contact`);
+  });
+
+  after(() => {
+    if (child && !child.killed) {
+      child.kill();
+    }
+    if (logFile && fs.existsSync(logFile)) {
+      fs.unlinkSync(logFile);
+    }
+  });
+
+  it('issues contact_flash=sent on valid non-honeypot form POST (HTTP local omits Secure; HTTPS sets Secure) and follows redirect to SSR banner', async () => {
+    const beforeCount = readProviderCalls().length;
+
+    const form = new FormData();
+    form.set('name', 'Hiring Manager');
+    form.set('email', 'hiring@company.com');
+    form.set('message', 'We reviewed your Hybrid GraphRAG case study and would like to interview you.');
+    form.set('website', '');
+
+    const res = await fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'x-forwarded-for': '203.0.113.51' },
+      body: form,
+    });
+
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/contact?status=sent#contact-result');
+
+    const callsAfterHttp = readProviderCalls();
+    assert.equal(
+      callsAfterHttp.length,
+      beforeCount + 1,
+      'Non-honeypot form POST must invoke Resend provider exactly once'
+    );
+    assert.equal(callsAfterHttp.at(-1)?.url, 'https://api.resend.com/emails');
+
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    assert.match(setCookie, /\bcontact_flash=sent\b/);
+    assert.match(setCookie, /\bPath=\/contact\b/i);
+    assert.match(setCookie, /\bMax-Age=60\b/i);
+    assert.match(setCookie, /\bHttpOnly\b/i);
+    assert.match(setCookie, /\bSameSite=Lax\b/i);
+    assert.doesNotMatch(
+      setCookie,
+      /;\s*Secure\b/i,
+      'Plain HTTP local request must not add Secure attribute to contact_flash cookie'
+    );
+
+    // Following the redirect WITH the server-issued cookie renders "Message sent!"
+    const cookiePair = setCookie.split(';')[0];
+    const verifiedHtml = await (
+      await fetch(`${baseUrl}/contact?status=sent`, {
+        headers: { cookie: cookiePair },
+      })
+    ).text();
+    assert.match(verifiedHtml, /role="status"/);
+    assert.match(verifiedHtml, /Message sent!/);
+
+    // Same redirect URL WITHOUT cookie must not render "Message sent!"
+    const unverifiedHtml = await (await fetch(`${baseUrl}/contact?status=sent`)).text();
+    assert.doesNotMatch(unverifiedHtml, /role="status"/);
+
+    // HTTPS proxy header adds ; Secure
+    const httpsForm = new FormData();
+    httpsForm.set('name', 'Hiring Manager HTTPS');
+    httpsForm.set('email', 'https-hiring@company.com');
+    httpsForm.set('message', 'Testing HTTPS Secure cookie attribute on forwarded proxy request.');
+    httpsForm.set('website', '');
+
+    const httpsRes = await fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        'x-forwarded-for': '203.0.113.52',
+        'x-forwarded-proto': 'https',
+      },
+      body: httpsForm,
+    });
+    assert.equal(httpsRes.status, 303);
+    const httpsSetCookie = httpsRes.headers.get('set-cookie') ?? '';
+    assert.match(httpsSetCookie, /\bcontact_flash=sent\b/);
+    assert.match(httpsSetCookie, /;\s*Secure\b/i);
+    assert.equal(readProviderCalls().length, beforeCount + 2);
+  });
+
+  it('does not set contact_flash cookie on successful JSON POST and still invokes provider once', async () => {
+    const beforeCount = readProviderCalls().length;
+    const res = await fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '203.0.113.53',
+      },
+      body: JSON.stringify({
+        name: 'JSON Recruiter',
+        email: 'json-recruiter@company.com',
+        message: 'Testing JSON POST success without issuing any flash cookie.',
+      }),
+    });
+
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.ok, true);
+    assert.equal(json.mode, 'live');
+    assert.equal(readProviderCalls().length, beforeCount + 1);
+    assert.doesNotMatch(res.headers.get('set-cookie') ?? '', /contact_flash/i);
+  });
+
+  it('silently accepts honeypot form POST without invoking the mail provider', async () => {
+    const beforeCount = readProviderCalls().length;
+    const botForm = new FormData();
+    botForm.set('name', 'Spam Bot');
+    botForm.set('email', 'bot@spam.example');
+    botForm.set('message', 'Automated spam message filling the hidden honeypot field.');
+    botForm.set('website', 'https://spam.example');
+
+    const res = await fetch(`${baseUrl}/api/contact`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'x-forwarded-for': '203.0.113.54' },
+      body: botForm,
+    });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/contact?status=sent#contact-result');
+    assert.equal(
+      readProviderCalls().length,
+      beforeCount,
+      'Honeypot POST must NEVER invoke Resend or Web3Forms'
+    );
   });
 });

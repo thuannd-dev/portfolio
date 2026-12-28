@@ -8,6 +8,7 @@ import {
   type ContactErrorCode,
   type ContactFieldErrors,
 } from '@/lib/contact';
+import { buildContactFlashSetCookie, isHttpsRequest } from '@/lib/contact-flash';
 import { dispatchContactProvider } from '@/lib/contact-providers';
 
 const PROVIDER_TIMEOUT_MS = 10_000;
@@ -62,13 +63,17 @@ function consumeRateLimit(ip: string): { allowed: boolean; retryAfterSec: number
   return { allowed: true, retryAfterSec: 0 };
 }
 
-function redirectToContact(params: Record<string, string>): Response {
+function redirectToContact(
+  params: Record<string, string>,
+  extraHeaders?: Record<string, string>
+): Response {
   const query = new URLSearchParams(params).toString();
   return new Response(null, {
     status: 303,
     headers: {
       Location: `/contact?${query}#contact-result`,
       'Cache-Control': 'no-store',
+      ...extraHeaders,
     },
   });
 }
@@ -101,12 +106,19 @@ function respondError(
 }
 
 function respondSuccess(
+  request: Request,
   isFormSubmit: boolean,
   mode: 'live' | 'demo',
   message: string
 ): Response {
   if (isFormSubmit) {
-    return redirectToContact({ status: mode === 'demo' ? 'demo' : 'sent' });
+    const flashStatus = mode === 'demo' ? 'demo' : 'sent';
+    return redirectToContact(
+      { status: flashStatus },
+      {
+        'Set-Cookie': buildContactFlashSetCookie(flashStatus, isHttpsRequest(request)),
+      }
+    );
   }
 
   const body: ContactApiResponse = { ok: true, mode, message };
@@ -269,7 +281,7 @@ export async function POST(request: Request): Promise<Response> {
 
   // Silently accept honeypot bot submissions without touching rate limits or mail providers
   if (website && website.trim().length > 0) {
-    return respondSuccess(isFormSubmit, 'live', 'Message received.');
+    return respondSuccess(request, isFormSubmit, 'live', 'Message received.');
   }
 
   // Enforce per-IP sliding-window rate limit before invoking external providers
@@ -304,7 +316,7 @@ export async function POST(request: Request): Promise<Response> {
     );
 
     if (delivery.ok) {
-      return respondSuccess(isFormSubmit, 'live', delivery.message);
+      return respondSuccess(request, isFormSubmit, 'live', delivery.message);
     }
 
     if (delivery.provider !== 'none' && delivery.logDetail) {
@@ -333,6 +345,7 @@ export async function POST(request: Request): Promise<Response> {
     messageLength: message.length,
   });
   return respondSuccess(
+    request,
     isFormSubmit,
     'demo',
     'Local dev preview: form validated cleanly — no live email was sent. Add RESEND_API_KEY or WEB3FORMS_ACCESS_KEY in .env.local to deliver live emails.'

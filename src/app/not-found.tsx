@@ -1,6 +1,12 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { DecoderText } from '@/components/ui/decoder-text';
+
+export const metadata: Metadata = {
+  title: { absolute: 'Page Not Found' },
+  robots: { index: false, follow: false },
+};
 
 export default function NotFound() {
   return (

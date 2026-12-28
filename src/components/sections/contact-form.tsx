@@ -69,18 +69,18 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
 
   useEffect(() => {
     setHydrated(true);
-    if (initialStatus && typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       const hadContactParams =
         url.searchParams.has('status') ||
         url.searchParams.has('code') ||
         url.hash === '#contact-result';
-      url.searchParams.delete('status');
-      url.searchParams.delete('code');
-      if (url.hash === '#contact-result') {
-        url.hash = '';
-      }
       if (hadContactParams) {
+        url.searchParams.delete('status');
+        url.searchParams.delete('code');
+        if (url.hash === '#contact-result') {
+          url.hash = '';
+        }
         window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
       }
     }
@@ -89,7 +89,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
         clearTimeout(copyTimerRef.current);
       }
     };
-  }, [initialStatus]);
+  }, []);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 

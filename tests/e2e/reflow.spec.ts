@@ -295,3 +295,195 @@ test('All four animated disciplines fit at 200% at their normal cadence', async 
     await checkWidth(page, 200, pill + ', #intro h1 span.inline-grid');
   }
 });
+
+test('Project metadata grid keeps zero text overlap, bounds, and 640px breakpoint across all 192 cases', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const projectSlugs = [
+    'hybrid-graphrag-agent-platform',
+    'glasses-ecommerce',
+    'reactivities',
+    'study-hub',
+  ];
+  const widths = [320, 360, 375, 390, 414, 639, 640, 768, 1023, 1024, 1280, 1366];
+  const fontScales = [100, 125, 150, 200];
+  const breakpointWidths = [623, 624, 625, 639, 640, 641];
+
+  async function inspectDl() {
+    return page.evaluate(() => {
+      const dl = document.querySelector('article header dl');
+      if (!dl) return { missing: true as const };
+      const dlRect = dl.getBoundingClientRect();
+
+      const collectTextRects = (root: Element): DOMRect[] => {
+        const rects: DOMRect[] = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node: Node | null;
+        while ((node = walker.nextNode())) {
+          if (!node.textContent || !node.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const r of range.getClientRects()) {
+            if (r.width > 0 && r.height > 0) rects.push(r);
+          }
+        }
+        return rects;
+      };
+
+      const isClipped = (el: Element): boolean => {
+        const s = getComputedStyle(el);
+        const clipX = s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1;
+        const clipY = s.overflowY !== 'visible' && el.scrollHeight > el.clientHeight + 1;
+        return clipX || clipY;
+      };
+
+      const inspectPart = (el: Element | null) => {
+        if (!el) {
+          return {
+            text: '',
+            visible: false,
+            rect: null as DOMRect | null,
+            textRects: [] as DOMRect[],
+            clipped: false,
+          };
+        }
+        const visible = el.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true,
+        });
+        const rect = el.getBoundingClientRect();
+        const text = el.textContent?.trim() ?? '';
+        const textRects = visible ? collectTextRects(el) : [];
+        const clipped = isClipped(el);
+        return { text, visible, rect, textRects, clipped };
+      };
+
+      const dlClipped = isClipped(dl);
+      const cells = [...dl.children].filter((el) => el.tagName === 'DIV');
+      const cellData = cells.map((cell) => {
+        const dt = inspectPart(cell.querySelector('dt'));
+        const dd = inspectPart(cell.querySelector('dd'));
+        return {
+          dtText: dt.text,
+          ddText: dd.text,
+          box: cell.getBoundingClientRect(),
+          overflowClipped: dlClipped || isClipped(cell) || dt.clipped || dd.clipped,
+          dtHiddenOrEmpty:
+            !dt.visible ||
+            !dt.text ||
+            !dt.rect ||
+            dt.rect.width <= 0 ||
+            dt.rect.height <= 0 ||
+            dt.textRects.length === 0,
+          ddHiddenOrEmpty:
+            !dd.visible ||
+            !dd.text ||
+            !dd.rect ||
+            dd.rect.width <= 0 ||
+            dd.rect.height <= 0 ||
+            dd.textRects.length === 0,
+          textRects: [...dt.textRects, ...dd.textRects],
+        };
+      });
+
+      const overlaps: string[] = [];
+      for (let i = 0; i < cellData.length; i += 1) {
+        for (let j = i + 1; j < cellData.length; j += 1) {
+          outer: for (const a of cellData[i].textRects) {
+            for (const b of cellData[j].textRects) {
+              const ow = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+              const oh = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+              if (ow > 1 && oh > 1) {
+                overlaps.push(`${cellData[i].dtText}<->${cellData[j].dtText}`);
+                break outer;
+              }
+            }
+          }
+        }
+      }
+
+      const outOfBounds = cellData.filter((c) =>
+        c.textRects.some(
+          (r) =>
+            r.left < dlRect.left - 1 ||
+            r.right > dlRect.right + 1 ||
+            r.top < dlRect.top - 1 ||
+            r.bottom > dlRect.bottom + 1
+        )
+      ).length;
+      const clipped = cellData.filter((c) => c.overflowClipped).length;
+      const empty = cellData.filter(
+        (c) =>
+          c.box.width <= 0 ||
+          c.box.height <= 0 ||
+          c.dtHiddenOrEmpty ||
+          c.ddHiddenOrEmpty
+      ).length;
+
+      const firstTop = cellData[0]?.box.top ?? 0;
+      const firstRowCols = cellData.filter((c) => Math.abs(c.box.top - firstTop) < 4).length;
+
+      return {
+        missing: false as const,
+        cellCount: cells.length,
+        labels: cellData.map((c) => c.dtText),
+        timeline: cellData[1]?.ddText ?? '',
+        overlaps,
+        outOfBounds,
+        clipped,
+        empty,
+        firstRowCols,
+        docOverflow: Math.max(
+          0,
+          Math.round(document.documentElement.scrollWidth - document.documentElement.clientWidth)
+        ),
+      };
+    });
+  }
+
+  for (const slug of projectSlugs) {
+    await page.setViewportSize({ width: 1366, height: 844 });
+    await page.goto(`/projects/${slug}`, { waitUntil: 'networkidle' });
+
+    const defaultCheck = await inspectDl();
+    expect(defaultCheck.missing).toBe(false);
+    if (!defaultCheck.missing) {
+      expect(defaultCheck.labels).toEqual(['Role', 'Timeline', 'Engineering Focus', 'Read Time']);
+      expect(defaultCheck.timeline).not.toMatch(/^\d{4}\s*·\s*\d{2}\/\d{4}/);
+    }
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const percent of fontScales) {
+        await scale(page, percent);
+        const result = await inspectDl();
+        expect(result.missing, `${slug}@${width}/${percent}%`).toBe(false);
+        if (!result.missing) {
+          expect.soft(result.cellCount, `${slug}@${width}/${percent}% cellCount`).toBe(4);
+          expect.soft(result.overlaps, `${slug}@${width}/${percent}% overlaps`).toEqual([]);
+          expect.soft(result.outOfBounds, `${slug}@${width}/${percent}% outOfBounds`).toBe(0);
+          expect.soft(result.clipped, `${slug}@${width}/${percent}% clipped`).toBe(0);
+          expect.soft(result.empty, `${slug}@${width}/${percent}% empty`).toBe(0);
+          expect.soft(result.docOverflow, `${slug}@${width}/${percent}% docOverflow`).toBe(0);
+        }
+      }
+    }
+
+    // Preserve exact 640px 2->4 column transition at 100% text scale
+    await scale(page, 100);
+    for (const width of breakpointWidths) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate(
+        () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+      );
+      const bp = await inspectDl();
+      expect(bp.missing).toBe(false);
+      if (!bp.missing) {
+        expect
+          .soft(bp.firstRowCols, `${slug} 100% columns at ${width}px`)
+          .toBe(width >= 640 ? 4 : 2);
+      }
+    }
+  }
+});

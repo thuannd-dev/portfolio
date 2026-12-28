@@ -1,5 +1,38 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+
+function getFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitForHttpOk(url: string, timeoutMs = 20_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch {
+      // Server still starting
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`Timed out waiting for server at ${url}`);
+}
 
 test.describe('Portfolio E2E Browser Smoke Suite', () => {
   test('1. Homepage remains fully readable when JavaScript is disabled', async ({ browser }) => {
@@ -349,15 +382,140 @@ test.describe('Portfolio E2E Browser Smoke Suite', () => {
     await expect(page.locator('#contact-email')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.locator('#contact-email')).toBeFocused();
 
-    // 2. ?status=sent&utm_source=linkedin cleans only contact params & hash while keeping unrelated query params
+    // 2. Spoofed GET ?status=sent&utm_source=linkedin without server flash cookie must NOT show success banner,
+    //    while still cleaning contact params & hash and preserving unrelated query params
     await page.unroute('**/api/contact');
     await page.goto('/contact?status=sent&utm_source=linkedin#contact-result');
-    await expect(page.getByRole('status')).toBeVisible();
+    await expect(page.locator('#contact-result [role="status"]')).toHaveCount(0);
+    await expect(page.locator('#contact-result')).not.toContainText(/Message sent!/i);
+    await expect.poll(() => new URL(page.url()).search).toBe('?utm_source=linkedin');
+    await expect.poll(() => new URL(page.url()).hash).toBe('');
+
+    // 2b. With a matching server-issued contact_flash cookie, ?status=sent renders success banner,
+    //     cleans the URL, and reloading the cleaned URL no longer repeats the success banner
+    const origin = new URL(page.url()).origin;
+    await page.context().addCookies([
+      {
+        name: 'contact_flash',
+        value: 'sent',
+        url: `${origin}/contact`,
+        httpOnly: true,
+        sameSite: 'Lax',
+      },
+    ]);
+    await page.goto('/contact?status=sent&utm_source=linkedin#contact-result');
+    await expect(page.locator('#contact-result [role="status"]')).toBeVisible();
+    await expect(page.locator('#contact-result [role="status"]')).toContainText(/Message sent!/i);
+    await expect.poll(() => new URL(page.url()).search).toBe('?utm_source=linkedin');
+    await expect.poll(() => new URL(page.url()).hash).toBe('');
+    await page.reload();
+    await expect(page.locator('#contact-result [role="status"]')).toHaveCount(0);
+    await page.context().clearCookies();
+
+    // 3. Error banner from ?status=error still renders, cleans URL, and clears on edit
+    await page.goto('/contact?status=error&code=MAIL_NOT_CONFIGURED&utm_source=linkedin#contact-result');
+    await expect(page.locator('#contact-result [role="alert"]')).toBeVisible();
     await expect.poll(() => new URL(page.url()).search).toBe('?utm_source=linkedin');
     await expect.poll(() => new URL(page.url()).hash).toBe('');
 
     await page.fill('#contact-name', 'Starting a new message');
-    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(page.locator('#contact-result [role="alert"]')).toHaveCount(0);
+  });
+
+  test('8b. No-JS browser form submit receives server contact_flash cookie via 303 redirect and blocks missing cookies', async ({
+    browser,
+  }) => {
+    const port = await getFreePort();
+    const mockBaseUrl = `http://127.0.0.1:${port}`;
+    const nextBin = path.join(process.cwd(), 'node_modules', 'next', 'dist', 'bin', 'next');
+    const mockPreloadUrl = pathToFileURL(
+      path.join(process.cwd(), 'tests', 'helpers', 'mock-provider-fetch.mjs')
+    ).href;
+    const logFile = path.join(
+      os.tmpdir(),
+      `portfolio-pw-contact-mock-${process.pid}-${Date.now()}.jsonl`
+    );
+
+    const server = spawn(
+      process.execPath,
+      ['--import', mockPreloadUrl, nextBin, 'start', '-H', '127.0.0.1', '-p', String(port)],
+      {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          NODE_ENV: 'production',
+          NEXT_PUBLIC_SITE_URL: 'https://thuannd.cv',
+          RESEND_API_KEY: 're_playwright_mock_key',
+          WEB3FORMS_ACCESS_KEY: '',
+          CONTACT_RATE_LIMIT_MAX: '20',
+          CONTACT_MOCK_LOG_FILE: logFile,
+          NODE_OPTIONS: `--import=${mockPreloadUrl}`,
+        },
+        stdio: 'ignore',
+      }
+    );
+
+    const noJsContext = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 390, height: 844 },
+    });
+    const freshNoJsContext = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 390, height: 844 },
+    });
+
+    try {
+      await waitForHttpOk(`${mockBaseUrl}/contact`);
+      const page = await noJsContext.newPage();
+
+      await page.goto(`${mockBaseUrl}/contact`);
+      await page.fill('#contact-name', 'NoJS Browser Recruiter');
+      await page.fill('#contact-email', 'browser-nojs@company.com');
+      await page.fill(
+        '#contact-message',
+        'Submitting a real No-JS multipart form to verify server-issued contact_flash cookie lifecycle.'
+      );
+
+      const submitStartEpoch = Date.now() / 1000;
+      await Promise.all([
+        page.waitForURL(/\/contact\?status=sent#contact-result$/),
+        page.click('button[type="submit"]'),
+      ]);
+
+      // Browser natively received Set-Cookie from 303 redirect and rendered the SSR success banner
+      await expect(page.locator('#contact-result [role="status"]')).toBeVisible();
+      await expect(page.locator('#contact-result [role="status"]')).toContainText(/Message sent!/i);
+
+      const storedCookies = await noJsContext.cookies(`${mockBaseUrl}/contact`);
+      const flashCookie = storedCookies.find((c) => c.name === 'contact_flash');
+      expect(flashCookie).toBeDefined();
+      expect(flashCookie?.value).toBe('sent');
+      expect(flashCookie?.path).toBe('/contact');
+      expect(flashCookie?.httpOnly).toBe(true);
+      expect(flashCookie?.sameSite).toBe('Lax');
+      const ttlSeconds = (flashCookie?.expires ?? 0) - submitStartEpoch;
+      expect(ttlSeconds).toBeGreaterThanOrEqual(45);
+      expect(ttlSeconds).toBeLessThanOrEqual(75);
+
+      const providerLines = fs
+        .readFileSync(logFile, 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean);
+      expect(providerLines).toHaveLength(1);
+      expect(JSON.parse(providerLines[0]).url).toBe('https://api.resend.com/emails');
+
+      // A fresh No-JS context without the cookie (equivalent to expired/missing cookie) sees NO success banner
+      const freshPage = await freshNoJsContext.newPage();
+      await freshPage.goto(`${mockBaseUrl}/contact?status=sent#contact-result`);
+      await expect(freshPage.locator('#contact-result [role="status"]')).toHaveCount(0);
+      await expect(freshPage.locator('#contact-result')).not.toContainText(/Message sent!/i);
+    } finally {
+      await noJsContext.close();
+      await freshNoJsContext.close();
+      if (!server.killed) server.kill();
+      if (fs.existsSync(logFile)) fs.unlinkSync(logFile);
+    }
   });
 
   test('9. Mobile landscape touch (844x390) fits 100% of SVG diagram nodes inside stage and shows CodeBlock Copy', async ({

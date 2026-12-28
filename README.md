@@ -23,10 +23,11 @@ Live site: [https://thuannd.cv](https://thuannd.cv)
 # 1. Install dependencies
 npm ci
 
-# 2. Run local dev server (http://localhost:3000)
+# 2. Run local dev server (http://localhost:3000) or production preview (http://localhost:3005)
 npm run dev
+# npm run build && npm run start -- -p 3005
 
-# 3. Full verification pipeline (matches GitHub Actions CI)
+# 3. Full verification pipeline (matches GitHub Actions CI; Playwright uses 127.0.0.1:3105 on the same .next build)
 npm run typecheck
 npm run lint
 npm run test:content
@@ -46,13 +47,16 @@ npm test
 |---|---|
 | `tests/content.test.mjs` | Strict Zod MDX frontmatter integrity (`.strict()` unknown-key rejection, real calendar dates, `PROJECT_DISCIPLINES` sync), public image/PDF existence, diagram graph consistency, and internal cross-links |
 | `tests/diagram-geometry.test.mjs` | Pure unit tests for 2D `Fit` scaling (`844×390` landscape, `390×844` portrait, `1366×768` desktop) and unified `Locate` pan/bounding-box projection for both inline (`min-w-[620px]`) and fullscreen stages |
-| `tests/contact-provider.test.mjs` | Unit tests for Resend & Web3Forms timeout/error classification (`504` on pre-header & body-read aborts, `502` on malformed/unconfirmed JSON, `200` + `Idempotency-Key`), validation banner derivation, and UTC calendar formatting |
-| `tests/build-output.test.mjs` | 100% TOC link ↔ rendered heading ID match, self-referencing canonicals & OG tags (none on `404`), Schema.org JSON-LD (`affiliation`, synced `dateModified`), SSR no-JS visibility, and meta description length |
-| `tests/contact-api.test.mjs` | Live `next start` tests covering `/contact` SSR multipart POST form, no dead Copy buttons before hydration, `405`, `400` Zod `fieldErrors`, `413` streaming 16 KB cap (including 2,000-char Vietnamese multipart), `415`, `429`, honeypot, no-JS `303` `#contact-result` redirect with zero PII, and production `503` |
-| `tests/e2e/default-layout.spec.ts` | Phase 2 reference geometry at seven widths and 20 Chromium screenshots from Git commit `5ebcb8c` on Windows |
-| `tests/e2e/reflow.spec.ts` | Text scaling at 320–1920px (100/125/150/200%), both themes, menu, animated disciplines, copy and no-JS mailto |
+| `tests/contact-provider.test.mjs` | Unit tests for Resend & Web3Forms receipt/timeout classification (`504` on pre-header & body-read aborts, `502` on malformed/unconfirmed JSON, `200` + `Idempotency-Key`), `contact_flash` HTTPS/cookie helpers, validation banner derivation, and UTC calendar formatting |
+| `tests/build-output.test.mjs` | 100% TOC link ↔ rendered heading ID match, self-referencing canonicals & OG/Twitter tags (`Page Not Found` + `noindex` on `404`), 4-source `updatedAt` sync (`MDX` ↔ `article:modified_time` ↔ `JSON-LD` ↔ `sitemap.xml`), Schema.org JSON-LD, SSR no-JS visibility, and meta description length |
+| `tests/contact-api.test.mjs` | Live `next start` tests covering `/contact` SSR multipart POST form, `contact_flash` cookie verification (spoof blocking, HTTPS `; Secure`, mocked provider isolation from honeypot, JSON POST without cookie), no dead Copy buttons before hydration, `405`, `400` Zod `fieldErrors`, `413` streaming 16 KB cap (including 2,000-char Vietnamese multipart), `415`, `429`, no-JS `303` `#contact-result` redirect with zero PII, and production `503` |
+| `tests/e2e/default-layout.spec.ts` | Phase 2 reference geometry at seven widths across OSes (font-independent geometric invariants on Linux/macOS, exact coordinates + 20 Chromium PNG snapshots from Git commit `5ebcb8c` on Windows across 5 regions) |
+| `tests/e2e/reflow.spec.ts` | Text scaling at 320–1920px (100/125/150/200%), full 192-case project metadata `<dl>` overlap/bounds/breakpoint matrix, single-frame `200% → 100%` reflow checks, both themes, menu, animated disciplines, copy and no-JS mailto |
 | `tests/e2e/contact-validation.spec.ts` | Draft validation, delayed 400/503/200, focus inside and outside the form and mobile drawer, in both themes |
-| `tests/e2e/portfolio.spec.ts` | 17 Playwright Chromium & `@axe-core/playwright` browser tests (`npm run test:browser`): no-JS homepage & Contact multipart, cross-timezone `/articles` UTC hydration (`UTC`/`Asia/Ho_Chi_Minh`/`America/Los_Angeles`), live validation banner progression + post-submit Dark/Light `axe-core`, inline `390×844` `Steps → Locate` bounding boxes across all 4 case studies, fullscreen modal drag/auto-pan/focus, cross-route drawer heading focus, `320px` `150%` font scaling, and `0`-violation WCAG 2.1 AA audits across all 12 sitemap routes × Dark + Light |
+| `tests/e2e/diagram-viewport.spec.ts` | Inline vs fullscreen architecture diagram camera isolation, selection persistence across Escape/resize/orientation, manual drag & reset |
+| `tests/e2e/diagram-accessibility.spec.ts` | Architecture diagram keyboard navigation (`Home`/`End`/arrows), focus visibility, ARIA labels, fullscreen `inert` focus trap & restoration |
+| `tests/e2e/project-evidence.spec.ts` | Project technical walkthrough rendering, evidence asset integrity, and Study-Hub grading showcase verification |
+| `tests/e2e/portfolio.spec.ts` | Core Playwright Chromium & `@axe-core/playwright` browser tests (`npm run test:browser` on `127.0.0.1:3105`): no-JS homepage & Contact multipart, cross-timezone `/articles` UTC hydration, spoofed vs verified `contact_flash` URL cleanup, live validation banner + Dark/Light `axe-core`, inline `390×844` `Steps → Locate`, fullscreen modal fit, cross-route drawer focus, `320px` `150%` scaling, and `0`-violation WCAG 2.1 AA audits across all 12 sitemap routes × Dark + Light |
 
 ---
 
