@@ -205,6 +205,104 @@ for (const theme of ['dark', 'light']) {
 test.describe('Contact draft sessionStorage persistence and failure safety', () => {
   const STORAGE_KEY = 'portfolio_contact_draft_v1';
 
+  // Exercise the restore handler deterministically even on browsers that evict
+  // the page instead of using the back/forward cache.
+  async function restoreFromCache(page: Page, saved: typeof draft | null) {
+    await page.evaluate(
+      async ({ key, saved }) => {
+        if (saved) sessionStorage.setItem(key, JSON.stringify(saved));
+        else sessionStorage.removeItem(key);
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        // Let React commit before checking that an unchanged receipt is still visible.
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        });
+      },
+      { key: STORAGE_KEY, saved }
+    );
+  }
+
+  for (const status of [200, 400, 503] as const) {
+    test(`BFCache: HTTP ${status} feedback belongs only to the original draft`, async ({ page }) => {
+      let requests = 0;
+      await page.route('**/api/contact', (route) => {
+        requests++;
+        return route.fulfill({ status, json: responses[status] });
+      });
+      await page.goto('/contact', { waitUntil: 'networkidle' });
+      await fillDraft(page);
+      await page.locator('form [type=submit]').click();
+      const result = page.locator('#contact-result');
+      const feedback = result.locator(status === 200 ? '[role=status]' : '[role=alert]');
+      await expect(feedback).toBeVisible();
+      const original = await feedback.innerText();
+
+      // An unchanged restore must not dismiss a valid receipt or validation error.
+      await restoreFromCache(page, status === 200 ? null : draft);
+      await expect(feedback).toHaveText(original, { useInnerText: true });
+
+      // A change to a single field is enough to invalidate the old response.
+      const next =
+        status === 400
+          ? { ...draft, message: 'New unsent message' }
+          : { ...draft, email: 'other@example.org' };
+      await restoreFromCache(page, next);
+      await expect(page.locator('#contact-email')).toHaveValue(next.email);
+      await expect(page.locator('#contact-message')).toHaveValue(next.message);
+      await expect(result).toBeEmpty();
+      await expect(page.locator('form [aria-invalid=true]')).toHaveCount(0);
+      await page.locator('#contact-message').fill('B');
+      await expect(result).toBeEmpty();
+      expect(requests).toBe(1);
+    });
+  }
+
+  test('BFCache: clearing the draft removes errors without moving focus', async ({ page }) => {
+    await page.goto('/contact', { waitUntil: 'networkidle' });
+    await fillDraft(page);
+    await page.locator('#contact-message').fill('A');
+    await page.locator('form [type=submit]').click();
+    await expect(page.locator('#contact-message')).toBeFocused();
+    await expect(page.locator('#contact-result [role=alert]')).toBeVisible();
+    await restoreFromCache(page, null);
+    for (const field of Object.keys(draft)) {
+      await expect(page.locator('#contact-' + field)).toHaveValue('');
+    }
+    await expect(page.locator('#contact-result')).toBeEmpty();
+    await expect(page.locator('form [aria-invalid=true]')).toHaveCount(0);
+    await expect(page.locator('#contact-message')).toBeFocused();
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), STORAGE_KEY)).toBeNull();
+  });
+
+  test('BFCache: an in-flight response cannot confirm or clear a replacement draft', async ({ page }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/contact', async (route) => {
+      await gate;
+      await route.fulfill({ json: responses[200] });
+    });
+    await page.goto('/contact', { waitUntil: 'networkidle' });
+    await fillDraft(page);
+    const started = page.waitForRequest('**/api/contact');
+    await page.locator('form [type=submit]').click();
+    await started;
+    const next = { ...draft, name: 'Different name' };
+    try {
+      await restoreFromCache(page, next);
+      await expect(page.locator('#contact-name')).toHaveValue(next.name);
+    } finally {
+      release();
+    }
+    await page.unrouteAll({ behavior: 'wait' });
+    await expect(page.locator('form')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#contact-result')).toBeEmpty();
+    await expect(page.locator('#contact-name')).toHaveValue(next.name);
+    const saved = await page.evaluate((key) => sessionStorage.getItem(key), STORAGE_KEY);
+    expect(JSON.parse(saved!)).toEqual(next);
+  });
+
   test('persists draft across navigation Back and reload, never stores honeypot, and handles corrupted storage', async ({
     page,
   }) => {
@@ -235,6 +333,161 @@ test.describe('Contact draft sessionStorage persistence and failure safety', () 
     await page.evaluate((k) => sessionStorage.setItem(k, '{not-valid-json'), STORAGE_KEY);
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.locator('#contact-name')).toHaveValue('');
+  });
+
+  test('preserves pre-hydration user input instead of overwriting with stale sessionStorage draft', async ({
+    page,
+  }) => {
+    await page.goto('/contact', { waitUntil: 'networkidle' });
+    await page.evaluate(
+      ([k, v]) => sessionStorage.setItem(k, v),
+      [
+        STORAGE_KEY,
+        JSON.stringify({
+          name: 'Old User',
+          email: 'old@example.com',
+          message: 'Old draft from a previous visit.',
+        }),
+      ]
+    );
+
+    let releaseChunks!: () => void;
+    const chunksGate = new Promise<void>((resolve) => {
+      releaseChunks = resolve;
+    });
+    let heldChunks = 0;
+    await page.route('**/_next/static/chunks/**/*.js', async (route) => {
+      heldChunks += 1;
+      await chunksGate;
+      await route.continue();
+    });
+
+    const navPromise = page.goto('/contact', { waitUntil: 'domcontentloaded' });
+    const messageField = page.locator('#contact-message');
+    await expect(messageField).toBeVisible();
+    const typedBeforeHydration = 'New message typed before JavaScript finishes loading.';
+    await messageField.fill(typedBeforeHydration);
+
+    releaseChunks();
+    await navPromise;
+    await page.unroute('**/_next/static/chunks/**/*.js');
+    // Wait until ContactForm client hydration finishes (Copy Email button appears)
+    await expect(page.getByRole('button', { name: /Copy Email/i })).toBeVisible();
+
+    expect(heldChunks).toBeGreaterThan(0);
+    await expect(messageField).toHaveValue(typedBeforeHydration);
+    await expect(page.locator('#contact-name')).toHaveValue('');
+    await expect(page.locator('#contact-email')).toHaveValue('');
+
+    const syncedRaw = await page.evaluate((k) => sessionStorage.getItem(k), STORAGE_KEY);
+    expect(syncedRaw).not.toBeNull();
+    expect(JSON.parse(syncedRaw!)).toEqual({
+      name: '',
+      email: '',
+      message: typedBeforeHydration,
+    });
+  });
+
+  test('keeps latest draft across repeated document Back navigations and never resurrects a sent message', async ({
+    page,
+  }) => {
+    const firstMsg = 'A. This was the first message.';
+    const updatedMsg = 'B. Latest edits should survive navigation.';
+
+    await test.step('P1: Back x2 keeps latest edited draft B instead of stale history A', async () => {
+      await page.goto('/contact', { waitUntil: 'networkidle' });
+      await page.locator('#contact-name').fill('Review User');
+      await page.locator('#contact-email').fill('qa@example.org');
+      await page.locator('#contact-message').fill(firstMsg);
+
+      await page.goto('/projects', { waitUntil: 'networkidle' });
+      await page.goto('/contact', { waitUntil: 'networkidle' });
+      await expect(page.locator('#contact-message')).toHaveValue(firstMsg);
+      await page.locator('#contact-message').fill(updatedMsg);
+
+      await page.goBack({ waitUntil: 'networkidle' });
+      await page.goBack({ waitUntil: 'networkidle' });
+
+      await expect(page.locator('#contact-name')).toHaveValue('Review User');
+      await expect(page.locator('#contact-email')).toHaveValue('qa@example.org');
+      await expect(page.locator('#contact-message')).toHaveValue(updatedMsg);
+      const savedAfterBack = await page.evaluate((k) => sessionStorage.getItem(k), STORAGE_KEY);
+      expect(savedAfterBack).not.toBeNull();
+      expect(JSON.parse(savedAfterBack!)).toEqual({
+        name: 'Review User',
+        email: 'qa@example.org',
+        message: updatedMsg,
+      });
+
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.locator('#contact-name')).toHaveValue('Review User');
+      await expect(page.locator('#contact-email')).toHaveValue('qa@example.org');
+      await expect(page.locator('#contact-message')).toHaveValue(updatedMsg);
+    });
+
+    await test.step('P2: Back x2 after confirmed ok:true send keeps form and storage empty', async () => {
+      await page.evaluate((k) => sessionStorage.removeItem(k), STORAGE_KEY);
+      await page.goto('/contact', { waitUntil: 'networkidle' });
+      await page.locator('#contact-name').fill('Review User');
+      await page.locator('#contact-email').fill('qa@example.org');
+      await page.locator('#contact-message').fill(firstMsg);
+
+      await page.goto('/projects', { waitUntil: 'networkidle' });
+      await page.goto('/contact', { waitUntil: 'networkidle' });
+      await page.locator('#contact-message').fill(updatedMsg);
+
+      await page.route('**/api/contact', (r) =>
+        r.fulfill({ status: 200, json: { ok: true, message: 'Message sent!' } })
+      );
+      await page.mouse.move(0, 0);
+      await page.locator('form [type=submit]').click();
+      await expect(page.locator('#contact-result [role=status]')).toBeVisible();
+      expect(await page.evaluate((k) => sessionStorage.getItem(k), STORAGE_KEY)).toBeNull();
+
+      await page.goBack({ waitUntil: 'networkidle' });
+      await page.goBack({ waitUntil: 'networkidle' });
+
+      await expect(page.locator('#contact-name')).toHaveValue('');
+      await expect(page.locator('#contact-email')).toHaveValue('');
+      await expect(page.locator('#contact-message')).toHaveValue('');
+      expect(await page.evaluate((k) => sessionStorage.getItem(k), STORAGE_KEY)).toBeNull();
+
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.locator('#contact-name')).toHaveValue('');
+      await expect(page.locator('#contact-email')).toHaveValue('');
+      await expect(page.locator('#contact-message')).toHaveValue('');
+      expect(await page.evaluate((k) => sessionStorage.getItem(k), STORAGE_KEY)).toBeNull();
+    });
+  });
+
+  test('continues working cleanly when sessionStorage is blocked by browser privacy policy', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'sessionStorage', {
+        configurable: true,
+        get() {
+          throw new DOMException('Blocked by privacy policy', 'SecurityError');
+        },
+      });
+    });
+
+    await page.goto('/contact', { waitUntil: 'networkidle' });
+    await fillDraft(page);
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    for (const [field, value] of Object.entries(draft)) {
+      await expect(page.locator('#contact-' + field)).toHaveValue(value);
+    }
+    await page.route('**/api/contact', (r) => r.fulfill({ status: 200, json: responses[200] }));
+    await page.mouse.move(0, 0);
+    await page.locator('form [type=submit]').click();
+    await expect(page.locator('#contact-result [role=status]')).toBeVisible();
+    await expect(page.locator('#contact-message')).toHaveValue('');
+    expect(errors).toEqual([]);
   });
 
   test('preserves draft on 400, 503, 200 ok:false, malformed JSON, network error, and mid-flight abort; clears on confirmed ok:true', async ({
@@ -272,6 +525,21 @@ test.describe('Contact draft sessionStorage persistence and failure safety', () 
           }),
       },
       {
+        label: '200-ok-string-false',
+        expectedText: /Could not send message right now/,
+        handler: (r) => r.fulfill({ status: 200, json: { ok: 'false' } }),
+      },
+      {
+        label: '200-ok-number-one',
+        expectedText: /Could not send message right now/,
+        handler: (r) => r.fulfill({ status: 200, json: { ok: 1 } }),
+      },
+      {
+        label: '200-array-payload',
+        expectedText: /Could not send message right now/,
+        handler: (r) => r.fulfill({ status: 200, json: ['ok'] }),
+      },
+      {
         label: 'malformed-json',
         expectedText: /Could not send message right now/,
         handler: (r) =>
@@ -297,6 +565,7 @@ test.describe('Contact draft sessionStorage persistence and failure safety', () 
         await submit.click();
         await reqDone;
         await expect(form, `${scenario.label} idle`).toHaveAttribute('aria-busy', 'false');
+        await expect(page.locator('#contact-result [role=status]'), `${scenario.label} no false status`).toHaveCount(0);
         await expect(alert, `${scenario.label} alert`).toContainText(scenario.expectedText);
         for (const [field, text] of Object.entries(draft)) {
           await expect(page.locator('#contact-' + field), scenario.label).toHaveValue(text);

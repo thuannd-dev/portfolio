@@ -17,8 +17,8 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
       aria-labelledby="projects-heading"
       className="mx-auto max-w-[var(--container-max)] scroll-mt-20 px-6 py-10 md:px-12 md:py-24"
     >
-      <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end md:mb-14">
-        <div className="space-y-3">
+      <div className="mb-8 flex flex-col justify-between gap-4 @min-[40rem]/page:flex-row @min-[40rem]/page:items-end md:mb-14">
+        <div className="min-w-0 space-y-3">
           <NotchedDivider index="01" label="Selected Work" />
           <h2
             id="projects-heading"
@@ -31,10 +31,10 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
 
         <Link
           href="/projects"
-          className="group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)]"
+          className="group inline-flex max-w-full items-center gap-2 font-mono text-xs uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)] @min-[40rem]/page:shrink-0"
         >
           Browse all projects
-          <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+          <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" />
         </Link>
       </div>
 
@@ -46,6 +46,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
           return (
             <article
               key={project.slug}
+              data-project-slug={project.slug}
               className="grid grid-cols-1 items-center gap-6 @min-[64rem]/page:grid-cols-12 @min-[64rem]/page:gap-12"
             >
               {/* 2.5D Interactive Preview Column */}

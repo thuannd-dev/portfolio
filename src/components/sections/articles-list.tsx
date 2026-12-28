@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Calendar, Clock, RotateCcw, Search } from 'lucide-react';
+import { UrlSearchSync } from '@/components/ui/url-search-sync';
 import type { ArticleFrontmatter } from '@/lib/mdx';
 import { formatCalendarDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
@@ -32,19 +33,18 @@ export function ArticlesList({ articles }: { articles: ArticleFrontmatter[] }) {
     return ['All', ...Array.from(tagSet)];
   }, [articles]);
 
-  useEffect(() => {
-    const syncFromUrl = () => {
-      const params = new URLSearchParams(window.location.search);
-      const rawTag = params.get('tag');
-      const validTag = rawTag && allTags.includes(rawTag) ? rawTag : 'All';
-      setSelectedTag(validTag);
-      setQuery(params.get('q') ?? '');
-    };
+  const syncFromUrl = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawTag = params.get('tag');
+    const validTag = rawTag && allTags.includes(rawTag) ? rawTag : 'All';
+    setSelectedTag(validTag);
+    setQuery(params.get('q') ?? '');
+  }, [allTags]);
 
-    syncFromUrl();
+  useEffect(() => {
     window.addEventListener('popstate', syncFromUrl);
     return () => window.removeEventListener('popstate', syncFromUrl);
-  }, [allTags]);
+  }, [syncFromUrl]);
 
   function handleSelectTag(tag: string) {
     setSelectedTag(tag);
@@ -77,6 +77,7 @@ export function ArticlesList({ articles }: { articles: ArticleFrontmatter[] }) {
 
   return (
     <div className="space-y-10">
+      <UrlSearchSync onSearchChange={syncFromUrl} />
       {/* Search + Tag Bar */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div

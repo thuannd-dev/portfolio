@@ -285,9 +285,9 @@ export function VerticalSidebar() {
                 ? { duration: 0 }
                 : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
             }
-            className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-[var(--bg-primary)] lg:hidden"
+            className="@container/drawer fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-[var(--bg-primary)] lg:hidden"
           >
-            <div className="flex min-h-full flex-col justify-between gap-5 px-6 py-5 [@media(max-height:520px)]:gap-3 [@media(max-height:520px)]:py-3">
+            <div className="flex min-h-full flex-col justify-between gap-5 px-6 py-5 @max-[16rem]/drawer:px-[5vw] [@media(max-height:520px)]:gap-3 [@media(max-height:520px)]:py-3">
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-y-2 [@media(max-height:520px)]:mb-2">
                   <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[var(--text-muted)]">
@@ -320,14 +320,14 @@ export function VerticalSidebar() {
                         }
                         onClick={() => handleMobileNavClick(item)}
                         className={cn(
-                          'flex items-baseline justify-between border-b border-[var(--border-subtle)] pb-3 font-display text-xl font-semibold transition-colors [@media(max-height:520px)]:pb-1.5 [@media(max-height:520px)]:text-base',
+                          'flex items-baseline justify-between gap-3 border-b border-[var(--border-subtle)] pb-3 font-display text-xl font-semibold transition-colors @max-[16rem]/drawer:text-lg [@media(max-height:520px)]:pb-1.5 [@media(max-height:520px)]:text-base',
                           active
                             ? 'text-[var(--accent-primary)]'
                             : 'text-[var(--text-primary)] hover:text-[var(--accent-primary)]'
                         )}
                       >
                         <span className="min-w-0 break-words">{item.label}</span>
-                        <span className="font-mono text-xs text-[var(--text-muted)]">
+                        <span className="shrink-0 font-mono text-xs text-[var(--text-muted)] @max-[16rem]/drawer:hidden">
                           0{idx + 1}
                         </span>
                       </Link>

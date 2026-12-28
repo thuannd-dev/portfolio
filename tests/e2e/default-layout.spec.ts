@@ -27,17 +27,28 @@ async function bounds(locator: Locator) {
 
 // At 1366px, Phase 5B aligned the Glasses CTA row from 2 rows to 1 (-50px above #skills/#about).
 // The regions below keep identical dimensions/layout, but shifting their document Y by -50px
-// changes Skia border-radius AA by <=5/255 RGB on curved pill corners while keeping maxDiffPixels=0.
+// shifts curved pill-border RGB AA by <=5/255 (92 raw RGB pixels on skills-1366, 4 on about-1366;
+// Playwright's AA-aware matcher flags <=19 non-AA pixels at threshold 0).
+// Guard both bounds: 0 pixels may exceed threshold 0.025 AND <=25 non-AA pixels at threshold 0.
 const SKIA_LAYER_SHIFT_1366_SNAPSHOTS = new Set(['skills-1366', 'about-1366']);
 
 async function compareRegion(locator: Locator, name: string) {
   await locator.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const isShifted1366 = SKIA_LAYER_SHIFT_1366_SNAPSHOTS.has(name);
   await expect(locator).toHaveScreenshot(name + '.png', {
     animations: 'disabled',
     scale: 'css',
     maxDiffPixels: 0,
-    threshold: SKIA_LAYER_SHIFT_1366_SNAPSHOTS.has(name) ? 0.025 : 0,
+    threshold: isShifted1366 ? 0.025 : 0,
   });
+  if (isShifted1366) {
+    await expect(locator).toHaveScreenshot(name + '.png', {
+      animations: 'disabled',
+      scale: 'css',
+      maxDiffPixels: 25,
+      threshold: 0,
+    });
+  }
 }
 
 test.use({ reducedMotion: 'reduce', colorScheme: 'dark', deviceScaleFactor: 1 });

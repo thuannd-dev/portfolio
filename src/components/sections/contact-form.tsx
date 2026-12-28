@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, Check, CheckCircle2, Copy, Loader2, Mail, Send } from 'lucide-react';
 import { EmailAddress } from '@/components/ui/email-address';
 import { profile } from '@/data/profile';
@@ -11,7 +11,6 @@ import {
   extractContactFieldErrors,
   getContactValidationBanner,
   resolveContactBannerFromParams,
-  type ContactApiResponse,
   type ContactFieldErrors,
   type ContactFieldName,
 } from '@/lib/contact';
@@ -34,20 +33,54 @@ interface StoredContactDraft {
   message: string;
 }
 
-function readSessionDraft(): StoredContactDraft | null {
+type SessionDraftState =
+  | { status: 'value'; draft: StoredContactDraft }
+  | { status: 'empty' }
+  | { status: 'unavailable' };
+
+type PreHydrationDirtyMap = Partial<Record<ContactFieldName, boolean>>;
+
+declare global {
+  interface Window {
+    __contactPreHydrationDirty?: PreHydrationDirtyMap;
+    __contactPreHydrationCleanup?: () => void;
+  }
+}
+
+function readSessionDraftState(): SessionDraftState {
+  let raw: string | null;
   try {
-    const raw = window.sessionStorage.getItem(CONTACT_DRAFT_STORAGE_KEY);
-    if (!raw) return null;
+    raw = window.sessionStorage.getItem(CONTACT_DRAFT_STORAGE_KEY);
+  } catch {
+    return { status: 'unavailable' };
+  }
+
+  if (!raw) return { status: 'empty' };
+
+  try {
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { status: 'empty' };
+    }
     const record = parsed as Record<string, unknown>;
     const name = typeof record.name === 'string' ? record.name : '';
     const email = typeof record.email === 'string' ? record.email : '';
     const message = typeof record.message === 'string' ? record.message : '';
-    if (!name && !email && !message) return null;
-    return { name, email, message };
+    if (!name && !email && !message) return { status: 'empty' };
+    return { status: 'value', draft: { name, email, message } };
   } catch {
-    return null;
+    return { status: 'empty' };
+  }
+}
+
+function isBackForwardNavigation(): boolean {
+  try {
+    const entry = performance.getEntriesByType('navigation')[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    return entry?.type === 'back_forward';
+  } catch {
+    return false;
   }
 }
 
@@ -78,6 +111,19 @@ function clearSessionDraft(): void {
   }
 }
 
+function parseContactFieldErrors(raw: unknown): ContactFieldErrors {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const record = raw as Record<string, unknown>;
+  const result: ContactFieldErrors = {};
+  for (const field of CONTACT_FIELD_ORDER) {
+    const val = record[field];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      result[field] = val;
+    }
+  }
+  return result;
+}
+
 interface ContactFormProps {
   initialStatus?: string;
   initialCode?: string;
@@ -85,6 +131,7 @@ interface ContactFormProps {
 
 export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
   const initialBanner = resolveContactBannerFromParams(initialStatus, initialCode, profile.email);
+  const initialBannerIsSuccess = initialBanner.status === 'success';
 
   const [draft, setDraft] = useState(emptyDraft);
   const draftRef = useRef(draft);
@@ -120,16 +167,127 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
       : serverBanner.status;
   const displayFeedback = validationBanner || serverBanner.feedback;
 
+  // The browser can restore DOM values independently of React, even when state is unchanged.
+  const applyDraft = useCallback((next: typeof emptyDraft) => {
+    const fields = { name: nameRef.current, email: emailRef.current, message: messageRef.current };
+    for (const key of CONTACT_FIELD_ORDER) {
+      const field = fields[key];
+      if (field && field.value !== next[key]) field.value = next[key];
+    }
+    draftRef.current = next;
+    setDraft(next);
+  }, []);
+
+  // Synchronize pre-hydration user input, browser autofill, and Back/Forward
+  // history restores against sessionStorage so fresh edits are never lost and
+  // stale Chromium textarea history snapshots never resurrect old/sent messages.
+  useLayoutEffect(() => {
+    const dirty: PreHydrationDirtyMap = window.__contactPreHydrationDirty
+      ? { ...window.__contactPreHydrationDirty }
+      : {};
+    window.__contactPreHydrationCleanup?.();
+
+    const domName = nameRef.current?.value ?? '';
+    const domEmail = emailRef.current?.value ?? '';
+    const domMessage = messageRef.current?.value ?? '';
+    const hasDomInput = Boolean(domName || domEmail || domMessage);
+    const hasPreHydrationDirty = Boolean(dirty.name || dirty.email || dirty.message);
+    const backForward = isBackForwardNavigation();
+    const storageState = readSessionDraftState();
+    const restored = storageState.status === 'value' ? storageState.draft : null;
+
+    // 1. User actively typed or browser fired input/change autofill before hydration.
+    if (hasPreHydrationDirty) {
+      const nextDraft = backForward
+        ? {
+            ...emptyDraft,
+            name: dirty.name ? domName : (restored?.name ?? ''),
+            email: dirty.email ? domEmail : (restored?.email ?? ''),
+            message: dirty.message ? domMessage : (restored?.message ?? ''),
+          }
+        : {
+            ...emptyDraft,
+            name: domName,
+            email: domEmail,
+            message: domMessage,
+          };
+      applyDraft(nextDraft);
+      writeSessionDraft(nextDraft);
+      return;
+    }
+
+    // 2. Confirmed server-side no-JS redirect (?status=sent): clear any leftover draft.
+    if (initialBannerIsSuccess) {
+      clearSessionDraft();
+      applyDraft({ ...emptyDraft });
+      return;
+    }
+
+    // 3. Back/Forward history restoration without pre-hydration edits:
+    //    sessionStorage is authoritative over stale Chromium textarea history.
+    if (backForward) {
+      if (storageState.status === 'value') {
+        applyDraft({ ...emptyDraft, ...storageState.draft });
+      } else if (storageState.status === 'empty') {
+        applyDraft({ ...emptyDraft });
+      } else if (hasDomInput) {
+        applyDraft({ ...emptyDraft, name: domName, email: domEmail, message: domMessage });
+      }
+      return;
+    }
+
+    // 4. Normal navigate / reload with silent DOM values (e.g. silent autofill).
+    if (hasDomInput) {
+      const isPartialBrowserRestoreOfSavedDraft =
+        restored !== null &&
+        (!domName || domName === restored.name) &&
+        (!domEmail || domEmail === restored.email) &&
+        (!domMessage || domMessage === restored.message);
+
+      const nextDraft = isPartialBrowserRestoreOfSavedDraft
+        ? { ...emptyDraft, ...restored }
+        : { ...emptyDraft, name: domName, email: domEmail, message: domMessage };
+
+      applyDraft(nextDraft);
+      writeSessionDraft(nextDraft);
+      return;
+    }
+
+    // 5. Empty DOM on normal navigate / reload: restore latest saved draft if present.
+    if (restored) {
+      applyDraft({ ...emptyDraft, ...restored });
+    }
+  }, [applyDraft, initialBannerIsSuccess]);
+
   useEffect(() => {
     setHydrated(true);
-    if (typeof window !== 'undefined') {
-      const restored = readSessionDraft();
-      if (restored) {
-        const nextDraft = { ...emptyDraft, ...restored };
-        draftRef.current = nextDraft;
-        setDraft(nextDraft);
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      const storageState = readSessionDraftState();
+      if (storageState.status === 'unavailable') return;
+      const previous = draftRef.current;
+      const saved = storageState.status === 'value' ? storageState.draft : emptyDraft;
+      if (CONTACT_FIELD_ORDER.every((field) => previous[field] === saved[field])) {
+        // Keep the current receipt, validation and any active submission's snapshot.
+        applyDraft(previous);
+        return;
       }
 
+      // BFCache also restores the previous document's feedback and pending work.
+      // Neither belongs to a different draft edited in another history entry.
+      requestRef.current?.abort();
+      requestRef.current = null;
+      setIsSubmitting(false);
+      setHasSubmitted(false);
+      setServerBanner(idleBanner);
+      setServerFieldErrors({});
+      setPendingFocusTarget(null);
+      applyDraft({ ...emptyDraft, ...saved });
+    };
+    window.addEventListener('pageshow', handlePageShow);
+
+    if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       const hadContactParams =
         url.searchParams.has('status') ||
@@ -145,11 +303,12 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
       }
     }
     return () => {
+      window.removeEventListener('pageshow', handlePageShow);
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
       }
     };
-  }, []);
+  }, [applyDraft]);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
@@ -232,17 +391,32 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
         body: JSON.stringify(snapshot),
       });
 
-      let data: ContactApiResponse | null = null;
+      let rawData: unknown = null;
       try {
-        data = (await res.json()) as ContactApiResponse;
+        rawData = await res.json();
       } catch {
-        data = null;
+        rawData = null;
       }
 
       if (controller.signal.aborted) return;
-      if (!res.ok || !data || !data.ok) {
-        const nextFieldErrors = data && !data.ok && data.fieldErrors ? data.fieldErrors : {};
+
+      const record =
+        rawData && typeof rawData === 'object' && !Array.isArray(rawData)
+          ? (rawData as Record<string, unknown>)
+          : null;
+      const isConfirmedSuccess = res.ok && record !== null && record.ok === true;
+
+      if (!isConfirmedSuccess) {
+        const nextFieldErrors =
+          record && record.ok === false ? parseContactFieldErrors(record.fieldErrors) : {};
         const first = CONTACT_FIELD_ORDER.find((field) => nextFieldErrors[field]);
+        const serverErrorMessage =
+          record &&
+          record.ok === false &&
+          typeof record.error === 'string' &&
+          record.error.trim().length > 0
+            ? record.error
+            : undefined;
         setServerFieldErrors(nextFieldErrors);
         setServerBanner(
           first
@@ -250,7 +424,7 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
             : {
                 status: 'error',
                 feedback:
-                  (data && !data.ok ? data.error : undefined) ??
+                  serverErrorMessage ??
                   `Could not send message right now. Please email me directly at ${profile.email}.`,
               }
         );
@@ -259,11 +433,14 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
         return;
       }
 
+      const confirmedMessage =
+        typeof record.message === 'string' && record.message.trim().length > 0
+          ? record.message
+          : 'Message sent! Thanks for reaching out — I usually reply within 1–2 business days.';
+
       setServerBanner({
         status: 'success',
-        feedback:
-          data.message ??
-          'Message sent! Thanks for reaching out — I usually reply within 1–2 business days.',
+        feedback: confirmedMessage,
       });
 
       // Clear storage and form state only if the user has not edited the draft since submit
@@ -283,8 +460,10 @@ export function ContactForm({ initialStatus, initialCode }: ContactFormProps) {
       setPendingFocusTarget('result');
     } finally {
       document.removeEventListener('focusin', trackFocus);
-      requestRef.current = null;
-      if (!controller.signal.aborted) setIsSubmitting(false);
+      if (requestRef.current === controller) {
+        requestRef.current = null;
+        if (!controller.signal.aborted) setIsSubmitting(false);
+      }
     }
   }
 

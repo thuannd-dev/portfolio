@@ -508,9 +508,19 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
         const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
         const measure = () => {
           const rect = el.getBoundingClientRect();
+          let childClipped = false;
+          for (const child of el.querySelectorAll('a, button, summary, span, p')) {
+            const cr = child.getBoundingClientRect();
+            if (!cr.width || child.closest('.sr-only,[data-diagram-stage]')) continue;
+            if (cr.left < -1 || cr.right > root.clientWidth + 1) {
+              childClipped = true;
+              break;
+            }
+          }
           return {
-            docOverflow: root.scrollWidth > root.clientWidth,
+            docOverflow: root.scrollWidth > root.clientWidth + 1,
             elRightOverflow: rect.right > root.clientWidth + 1,
+            childClipped,
           };
         };
         root.style.setProperty('font-size', '200%', 'important');
@@ -522,7 +532,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
         for (let i = 0; i < 8; i++) {
           await frame();
           const m = measure();
-          if (m.docOverflow || m.elRightOverflow) badFrames.push(i + 1);
+          if (m.docOverflow || m.elRightOverflow || m.childClipped) badFrames.push(i + 1);
         }
         root.style.removeProperty('font-size');
         return { missing: false as const, at200, badFrames };
@@ -531,6 +541,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
       if (!res.missing) {
         expect.soft(res.at200.docOverflow, `${label} 200% docOverflow`).toBe(false);
         expect.soft(res.at200.elRightOverflow, `${label} 200% rightOverflow`).toBe(false);
+        expect.soft(res.at200.childClipped, `${label} 200% childClipped`).toBe(false);
         expect.soft(res.badFrames, `${label} 200%->100% frames`).toEqual([]);
       }
     };
@@ -549,5 +560,72 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
     await checkTransition('#mobile-nav-drawer', 'Mobile drawer open');
     await page.keyboard.press('Escape');
+
+    // 4. Glasses CTA row on home page
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await checkTransition(
+      '#projects article[data-project-slug="glasses-ecommerce"]',
+      'Glasses CTA card'
+    );
+
+    // 5. Contact Validation Alert on /contact
+    await page.goto('/contact', { waitUntil: 'networkidle' });
+    await page.locator('form [type=submit]').click();
+    await expect(page.locator('#contact-result [role=alert]')).toBeVisible();
+    await checkTransition('#contact-result [role=alert]', 'Contact validation alert');
   });
 }
+
+test('Selected Work header fits 639-661px at 200% font without overflow-x clipping and Mobile Drawer avoids orphan wrap at 320px/200%', async ({
+  page,
+}) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await scale(page, 200);
+
+  for (const width of [639, 640, 650, 660, 661]) {
+    await page.setViewportSize({ width, height: 900 });
+    await checkWidth(page, 200, '#projects h2, #projects a[href="/projects"]');
+    const browseOverflow = await page.evaluate(() => {
+      const root = document.documentElement;
+      const link = document.querySelector('#projects a[href="/projects"]');
+      if (!link) return { missing: true as const };
+      const r = link.getBoundingClientRect();
+      return {
+        missing: false as const,
+        docOverflow: root.scrollWidth - root.clientWidth,
+        rightOverflow: r.right - root.clientWidth,
+      };
+    });
+    expect(browseOverflow.missing, `width ${width}`).toBe(false);
+    if (!browseOverflow.missing) {
+      expect.soft(browseOverflow.docOverflow, `docOverflow at ${width}px/200%`).toBeLessThanOrEqual(1);
+      expect.soft(browseOverflow.rightOverflow, `Browse link right clip at ${width}px/200%`).toBeLessThanOrEqual(1);
+    }
+  }
+
+  // Mobile Drawer at 320px / 200% keeps Experience on a single clean line with zero overflow
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/projects', { waitUntil: 'networkidle' });
+  await scale(page, 200);
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  await expect(page.locator('#mobile-nav-drawer')).toBeVisible();
+
+  const drawerCheck = await page.evaluate(() => {
+    const drawer = document.querySelector('#mobile-nav-drawer');
+    const expLink = Array.from(document.querySelectorAll('#mobile-nav-drawer nav a')).find((a) =>
+      a.textContent?.includes('Experience')
+    );
+    const labelSpan = expLink?.querySelector('span:first-child');
+    if (!drawer || !labelSpan) return null;
+    const range = document.createRange();
+    range.selectNodeContents(labelSpan);
+    const lines = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.y / 4))).size;
+    return {
+      drawerOverflow: drawer.scrollWidth - drawer.clientWidth,
+      experienceLines: lines,
+    };
+  });
+  expect(drawerCheck).not.toBeNull();
+  expect(drawerCheck!.drawerOverflow).toBeLessThanOrEqual(1);
+  expect(drawerCheck!.experienceLines).toBe(1);
+});

@@ -1,4 +1,19 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
+
+function getHeroSphereChunkPaths(): string[] {
+  const manifestPath = path.join(process.cwd(), '.next', 'react-loadable-manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Record<
+    string,
+    { files?: string[] }
+  >;
+  const entry = Object.entries(manifest).find(([key]) => key.includes('hero-sphere-canvas'));
+  if (!entry || !Array.isArray(entry[1].files) || entry[1].files.length === 0) {
+    throw new Error('Could not find hero-sphere-canvas chunks in .next/react-loadable-manifest.json');
+  }
+  return entry[1].files.map((file) => `/_next/${file.replace(/^\/+/, '')}`);
+}
 
 test.describe('Phase 5B — Mobile Drawer full-modal, Filter URL sync & Hero Reduced Motion', () => {
   test('Mobile Drawer locks header and skip-link with inert, disables reduced-motion slide, and cleans up on desktop resize', async ({
@@ -90,6 +105,37 @@ test.describe('Phase 5B — Mobile Drawer full-modal, Filter URL sync & Hero Red
       'aria-pressed',
       'true'
     );
+    await expect(page.locator('main article')).toHaveCount(1);
+
+    // Clicking same-route Footer <Link href="/projects"> resets filter immediately, and Back/Forward/Reload stay in sync
+    await page.locator('footer a[href="/projects"]').click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page.getByRole('button', { name: /^All\b/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page.locator('main article')).toHaveCount(4);
+
+    await page.goBack({ waitUntil: 'networkidle' });
+    await expect(page.getByRole('button', { name: /AI & GraphRAG/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page.locator('main article')).toHaveCount(1);
+
+    await page.goForward({ waitUntil: 'networkidle' });
+    await expect(page.getByRole('button', { name: /^All\b/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page.locator('main article')).toHaveCount(4);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.getByRole('button', { name: /^All\b/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page.locator('main article')).toHaveCount(4);
 
     // Invalid category normalizes safely to All
     await page.goto('/projects?category=NonExistentCategory&utm_source=linkedin', {
@@ -146,12 +192,38 @@ test.describe('Phase 5B — Mobile Drawer full-modal, Filter URL sync & Hero Red
     await expect(
       page.getByRole('button', { name: 'Hybrid GraphRAG', exact: true })
     ).toHaveAttribute('aria-pressed', 'true');
+
+    // Same-route Footer <Link href="/articles"> resets unmatched search query & tag, and Back/Forward/Reload stay in sync
+    await search.fill('unmatched_string');
+    await expect(page.locator('main a[href^="/articles/"]')).toHaveCount(0);
+    await page.locator('footer a[href="/articles"]').click();
+    await expect(page).toHaveURL(/\/articles$/);
+    await expect(search).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page.locator('main a[href^="/articles/"]')).toHaveCount(3);
+
+    await page.goBack({ waitUntil: 'networkidle' });
+    await expect(search).toHaveValue('unmatched_string');
+    await expect(page.locator('main a[href^="/articles/"]')).toHaveCount(0);
+
+    await page.goForward({ waitUntil: 'networkidle' });
+    await expect(search).toHaveValue('');
+    await expect(page.locator('main a[href^="/articles/"]')).toHaveCount(3);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(search).toHaveValue('');
+    await expect(page.locator('main a[href^="/articles/"]')).toHaveCount(3);
   });
 
-  test('Hero skips Three.js chunk network load under reduced-motion and reacts live when preference toggles', async ({
+  test('Hero skips exact Three.js chunks from build manifest under reduced-motion and loads them on live toggle', async ({
     browser,
   }) => {
     const errors: string[] = [];
+    const heroChunks = getHeroSphereChunkPaths();
+    expect(heroChunks.length).toBeGreaterThan(0);
 
     // 1. Fresh context with reducedMotion: 'reduce' vs fresh context with 'no-preference'
     const noPrefCtx = await browser.newContext({
@@ -173,6 +245,9 @@ test.describe('Phase 5B — Mobile Drawer full-modal, Filter URL sync & Hero Red
       });
       await noPrefPage.goto('/', { waitUntil: 'networkidle' });
       await expect(noPrefPage.locator('#intro canvas')).toHaveCount(1);
+      for (const chunkPath of heroChunks) {
+        expect(noPrefChunks.has(chunkPath), `no-preference must load ${chunkPath}`).toBe(true);
+      }
 
       const reducedPage = await reducedCtx.newPage();
       reducedPage.on('pageerror', (err) => errors.push(err.message));
@@ -188,30 +263,34 @@ test.describe('Phase 5B — Mobile Drawer full-modal, Filter URL sync & Hero Red
       await reducedPage.goto('/', { waitUntil: 'networkidle' });
       await expect(reducedPage.locator('#intro canvas')).toHaveCount(0);
 
-      // Verify PerformanceResourceTiming agrees: no-preference loaded extra dynamic chunk(s) that reduced-motion avoided
-      const extraChunksInNoPref = [...noPrefChunks].filter((url) => !reducedChunks.has(url));
-      expect(
-        extraChunksInNoPref.length,
-        'Reduced-motion load must skip dynamic Three.js chunk(s)'
-      ).toBeGreaterThan(0);
-
+      // Verify 0/N exact HeroSphere/Three.js chunks loaded via both network listener and PerformanceResourceTiming
       const reducedPerfResources = await reducedPage.evaluate(() =>
         performance
           .getEntriesByType('resource')
           .map((e) => e.name)
           .filter((name) => name.includes('/_next/static/chunks/') && name.endsWith('.js'))
       );
-      for (const extra of extraChunksInNoPref) {
-        expect(reducedPerfResources.some((r) => r.endsWith(extra))).toBe(false);
+      for (const chunkPath of heroChunks) {
+        expect(reducedChunks.has(chunkPath), `reduced-motion must skip ${chunkPath}`).toBe(false);
+        expect(
+          reducedPerfResources.some((r) => r.endsWith(chunkPath)),
+          `PerformanceResourceTiming must not include ${chunkPath}`
+        ).toBe(false);
       }
 
       // 2. Live toggle no-preference -> reduce unmounts canvas cleanly
       await noPrefPage.emulateMedia({ reducedMotion: 'reduce' });
       await expect(noPrefPage.locator('#intro canvas')).toHaveCount(0);
 
-      // 3. Live toggle reduce -> no-preference lazy-loads and mounts canvas cleanly
+      // 3. Live toggle reduce -> no-preference lazy-loads all exact HeroSphere chunks and mounts canvas
       await reducedPage.emulateMedia({ reducedMotion: 'no-preference' });
       await expect(reducedPage.locator('#intro canvas')).toHaveCount(1);
+      for (const chunkPath of heroChunks) {
+        expect(
+          reducedChunks.has(chunkPath),
+          `live toggle to no-preference must load ${chunkPath}`
+        ).toBe(true);
+      }
 
       expect(errors).toEqual([]);
     } finally {

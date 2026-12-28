@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowRight, ArrowUpRight, Github } from 'lucide-react';
 import { TiltFrame } from '@/components/ui/tilt-frame';
+import { UrlSearchSync } from '@/components/ui/url-search-sync';
 import { useMotionPreference } from '@/hooks/use-motion-preference';
 import type { ProjectFrontmatter } from '@/lib/mdx';
 import { PROJECT_DISCIPLINES, type ProjectDiscipline } from '@/lib/project-disciplines';
@@ -31,16 +32,15 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
   const [hasFiltered, setHasFiltered] = useState(false);
   const prefersReducedMotion = useMotionPreference();
 
-  useEffect(() => {
-    const syncFromUrl = () => {
-      const raw = new URLSearchParams(window.location.search).get('category');
-      setSelected(normalizeCategory(raw));
-    };
+  const syncFromUrl = useCallback(() => {
+    const raw = new URLSearchParams(window.location.search).get('category');
+    setSelected(normalizeCategory(raw));
+  }, []);
 
-    syncFromUrl();
+  useEffect(() => {
     window.addEventListener('popstate', syncFromUrl);
     return () => window.removeEventListener('popstate', syncFromUrl);
-  }, []);
+  }, [syncFromUrl]);
 
   function handleSelectCategory(category: CategoryFilter) {
     setHasFiltered(true);
@@ -59,6 +59,7 @@ export function ProjectsArchive({ projects }: { projects: ProjectFrontmatter[] }
 
   return (
     <div className="space-y-10">
+      <UrlSearchSync onSearchChange={syncFromUrl} />
       {/* Discipline Filter */}
       <div
         role="group"

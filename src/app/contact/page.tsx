@@ -13,6 +13,32 @@ export const metadata: Metadata = buildPageMetadata({
   description: `Get in touch with ${profile.name} regarding AI & Full-Stack Software Engineer roles (.NET / Python) or technical collaborations.`,
 });
 
+// Run immediately after the form markup, before React can replace browser-restored values.
+const PRE_HYDRATION_TRACKER_SCRIPT = `
+  (() => {
+    const form = document.querySelector('form[action="/api/contact"]');
+    if (!form) return;
+
+    const dirty = Object.create(null);
+    window.__contactPreHydrationDirty = dirty;
+
+    function markDirty({ target }) {
+      if (['contact-name', 'contact-email', 'contact-message'].includes(target.id)) {
+        dirty[target.name] = true;
+      }
+    }
+
+    form.addEventListener('input', markDirty, true);
+    form.addEventListener('change', markDirty, true);
+    window.__contactPreHydrationCleanup = () => {
+      form.removeEventListener('input', markDirty, true);
+      form.removeEventListener('change', markDirty, true);
+      delete window.__contactPreHydrationDirty;
+      delete window.__contactPreHydrationCleanup;
+    };
+  })();
+`;
+
 interface ContactPageProps {
   searchParams: Promise<{
     status?: string | string[];
@@ -114,6 +140,10 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
         {/* Right Form Column */}
         <div className="@min-[64rem]/page:col-span-7">
           <ContactForm initialStatus={initialStatus} initialCode={initialCode} />
+          <script
+            suppressHydrationWarning
+            dangerouslySetInnerHTML={{ __html: PRE_HYDRATION_TRACKER_SCRIPT }}
+          />
         </div>
       </div>
     </div>
