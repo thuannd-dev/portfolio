@@ -14,6 +14,8 @@ import {
 import { PROJECT_DISCIPLINES } from '../src/lib/project-disciplines.ts';
 import { previewFor } from '../src/data/project-previews.ts';
 import { approach, lidAngle } from '../src/components/three/devices/device-motion.ts';
+import { tiltAxis } from '../src/components/three/devices/device-motion.ts';
+import { createModelCache, createPreviewPool } from '../src/components/three/devices/device-resources.ts';
 
 const ROOT = process.cwd();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -424,5 +426,67 @@ describe('GraphRAG preview', () => {
     assert.equal(lidAngle(1.25), 0);
     assert.equal(lidAngle(60), 0);
     assert.equal(approach(0.08, 0, 1), 0);
+  });
+
+  it('reserves at most two previews and preempts a hidden card before starting a visible one', () => {
+    const reserve = createPreviewPool();
+    const events = [];
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(name =>
+      reserve(granted => events.push((granted ? '+' : '-') + name))
+    );
+    a(true, false);
+    b(true, true);
+    c(true, false);
+    d(true, false);
+    assert.deepEqual(events, ['+a', '+b']);
+    c(true, true);
+    c(true, true);
+    d(true, true);
+    assert.deepEqual(events.slice(2), ['-a', '+c']);
+    b(false, false);
+    c(false, false);
+    a(false, false);
+    d(false, false);
+    assert.deepEqual(events.slice(4), ['-b', '+d', '-c', '+a', '-a', '-d']);
+  });
+
+  it('isolates model buffers and evicts the oldest of three validated models', async t => {
+    const cache = createModelCache();
+    const signal = new AbortController().signal;
+    const request = t.mock.method(globalThis, 'fetch', async () => new Response('new'));
+    cache.remember('a', Uint8Array.of(42).buffer);
+    cache.remember('b', Uint8Array.of(99).buffer);
+    const first = await cache.read('a', signal);
+    structuredClone(first, { transfer: [first] });
+    assert.deepEqual(new Uint8Array(await cache.read('a', signal)), Uint8Array.of(42));
+    cache.remember('c', Uint8Array.of(7).buffer);
+    assert.deepEqual(new Uint8Array(await cache.read('b', signal)), Uint8Array.of(99));
+    assert.equal(request.mock.callCount(), 0);
+    assert.equal(new TextDecoder().decode(await cache.read('a', signal)), 'new');
+    assert.equal(request.mock.callCount(), 1);
+  });
+
+  it('never remembers rejected, aborted or unvalidated model downloads', async t => {
+    const cache = createModelCache();
+    const signal = new AbortController().signal;
+    const request = t.mock.method(globalThis, 'fetch', async () => new Response('glb'));
+    request.mock.mockImplementationOnce(async () => new Response(null, { status: 404 }));
+    await assert.rejects(cache.read('a', signal), /Model unavailable/);
+    await assert.rejects(cache.read('a', AbortSignal.abort()), { name: 'AbortError' });
+    await cache.read('a', signal);
+    await cache.read('a', signal);
+    assert.equal(request.mock.callCount(), 3);
+  });
+
+  it('preserves tilt across frame rates and comes to an exact stop after pointer leave', () => {
+    const sample = (fps) => {
+      const step = tiltAxis();
+      let position;
+      for (let i = 0; i < fps; i++) position = step(0.08, 1 / fps);
+      assert.ok(position > 0 && position < Math.PI / 36);
+      assert.equal(step(0, 4), 0);
+      return position;
+    };
+    assert.ok(Math.abs(sample(30) - sample(120)) < 1e-10);
   });
 });
