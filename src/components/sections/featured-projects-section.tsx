@@ -2,7 +2,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, Github } from 'lucide-react';
 import { NotchedDivider } from '@/components/ui/notched-divider';
-import { TiltFrame } from '@/components/ui/tilt-frame';
+import { ProjectPreview } from '@/components/projects/project-preview';
+import { previewFor } from '@/data/project-previews';
 import type { ProjectFrontmatter } from '@/lib/mdx';
 import { cn } from '@/lib/utils';
 
@@ -49,7 +50,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
               data-project-slug={project.slug}
               className="grid grid-cols-1 items-center gap-6 @min-[64rem]/page:grid-cols-12 @min-[64rem]/page:gap-12"
             >
-              {/* 2.5D Interactive Preview Column */}
+              {/* Keep the preview link and responsive image in the server HTML. */}
               <div
                 className={cn(
                   '@min-[64rem]/page:col-span-7',
@@ -61,7 +62,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
                   className="block rounded-[var(--radius-lg)]"
                 >
                   <span className="sr-only">Read {project.title} case study — </span>
-                  <TiltFrame chromeLabel={project.previewLabel}>
+                  <ProjectPreview config={previewFor(project.slug)} label={project.previewLabel}>
                     <div className="relative aspect-video w-full overflow-hidden">
                       <Image
                         src={project.coverImage}
@@ -71,7 +72,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
                         className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                       />
                     </div>
-                  </TiltFrame>
+                  </ProjectPreview>
                 </Link>
               </div>
 

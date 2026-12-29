@@ -469,3 +469,16 @@ describe('Theme before hydration', () => {
     }
   });
 });
+
+it('ships an accessible GraphRAG link and responsive poster without preloading WebGL assets', () => {
+  const html = readBuiltHtml('index.html');
+  const card = html.match(/<article[^>]+data-project-slug="hybrid-graphrag-agent-platform"[\s\S]*?<\/article>/)?.[0];
+  const link = card?.match(/<a [^>]+>[\s\S]*?<\/a>/)?.[0];
+  assert.ok(link);
+  assert.match(link, /href="\/projects\/hybrid-graphrag-agent-platform"/);
+  assert.match(link, /data-preview-state="poster"/);
+  assert.match(link, /Read .*case study/);
+  assert.match(link, /<img [^>]*alt="Sanitized Knowledge Chat UI[^>]*srcSet="[^"]*graphrag-chat-preview\.png/i);
+  assert.doesNotMatch(link, /<canvas/);
+  assert.doesNotMatch(html, /<link [^>]*\.glb/i);
+});

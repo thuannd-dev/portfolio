@@ -12,6 +12,8 @@ import {
   projectFrontmatterSchema,
 } from '../src/lib/frontmatter-schema.ts';
 import { PROJECT_DISCIPLINES } from '../src/lib/project-disciplines.ts';
+import { previewFor } from '../src/data/project-previews.ts';
+import { approach, lidAngle } from '../src/components/three/devices/device-motion.ts';
 
 const ROOT = process.cwd();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -378,5 +380,49 @@ describe('CSP reporting boundaries', () => {
     assert.equal(await receiveReports(request, local, assert.fail), 413);
     assert.equal(await receiveReports(streamed('ả'.repeat(6000)), local, assert.fail), 413);
     assert.equal(await receiveReports(streamed(raw.slice(0, 7), raw.slice(7)), local, () => {}), 204);
+  });
+});
+
+describe('GraphRAG preview', () => {
+  it('opts in by slug, leaving all other posters and unknown projects alone', () => {
+    assert.equal(previewFor('hybrid-graphrag-agent-platform').kind, 'laptop');
+    for (const slug of ['glasses-ecommerce', 'reactivities', 'study-hub', 'unknown']) {
+      assert.deepEqual(previewFor(slug), { kind: 'static' });
+    }
+  });
+
+  it('loads the local GLB directly with the screen attached to the hinge, not the keyboard', async () => {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const model = previewFor('hybrid-graphrag-agent-platform').model;
+    const bytes = fs.readFileSync(path.join(PUBLIC_DIR, model));
+    assert.equal(bytes.toString('ascii', 0, 4), 'glTF');
+    assert.equal(bytes.readUInt32LE(4), 2);
+    assert.equal(bytes.readUInt32LE(8), bytes.length);
+    const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+    assert.ok(!doc.extensionsUsed?.includes('KHR_draco_mesh_compression'));
+    assert.ok(doc.buffers.every(buffer => !buffer.uri));
+    assert.ok(!doc.images?.length);
+    const { scene } = await new GLTFLoader().parseAsync(
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ''
+    );
+    const frame = scene.getObjectByName('Frame');
+    const screen = scene.getObjectByName('Screen');
+    assert.equal(screen.parent, frame);
+    assert.equal(frame.parent, scene);
+    assert.equal(scene.getObjectByName('Keyboard').parent, scene);
+    assert.ok(screen.geometry.getAttribute('uv').count > 0);
+    assert.ok(screen.geometry.getAttribute('normal').count > 0);
+    assert.ok(Math.abs(frame.position.y + 0.62) < 0.001);
+  });
+
+  it('opens monotonically from closed to rest and stops pointer interpolation', () => {
+    assert.equal(lidAngle(0), Math.PI / 2);
+    for (let step = 1; step <= 150; step++) {
+      const angle = lidAngle(step / 120);
+      assert.ok(angle >= 0 && angle < lidAngle((step - 1) / 120));
+    }
+    assert.equal(lidAngle(1.25), 0);
+    assert.equal(lidAngle(60), 0);
+    assert.equal(approach(0.08, 0, 1), 0);
   });
 });

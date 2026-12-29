@@ -1,0 +1,73 @@
+.preview {
+  position: relative;
+}
+
+.device {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+
+.surface {
+  position: relative;
+  background: radial-gradient(ellipse closest-side, var(--accent-mint-glow), transparent);
+}
+
+.surface::after {
+  content: '';
+  position: absolute;
+  inset: 91% 10% 0;
+  background: radial-gradient(ellipse closest-side, rgb(0 0 0 / 32%), transparent);
+}
+
+.surface canvas {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.caption {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding-top: 6px;
+  font: 500 11px/1.5 var(--font-mono);
+  color: var(--text-secondary);
+  letter-spacing: 0.025em;
+}
+
+.caption::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-secondary);
+}
+
+.preview[data-preview-state='ready'] .device {
+  opacity: 1;
+}
+
+.preview[data-preview-state='ready'] .poster {
+  transition: opacity 180ms ease-out;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .device {
+    display: none;
+  }
+
+  .preview[data-preview-state='ready'] .poster {
+    transition: none;
+    opacity: 1;
+  }
+}
