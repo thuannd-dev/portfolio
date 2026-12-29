@@ -433,3 +433,39 @@ describe('Production SEO and image configuration', () => {
     }
   });
 });
+
+describe('Theme before hydration', () => {
+  const pages = [
+    // Contact is dynamic. theme-system.spec.ts checks its actual response.
+    'index.html', 'projects.html', 'articles.html', 'uses.html', '_not-found.html',
+    ...['projects', 'articles'].flatMap(group => getSlugs(group).map(slug => group + '/' + slug + '.html')),
+  ];
+
+  it('ships one matching browser chrome color per system preference on every static page', () => {
+    assert.equal(pages.length, 12);
+    for (const path of pages) {
+      const tags = readBuiltHtml(path).match(/<meta name="theme-color"[^>]+>/g) ?? [];
+      assert.equal(tags.length, 2, path);
+      for (const [mode, color] of [['light', '#faf9f5'], ['dark', '#0d0f0c']]) {
+        const tag = tags.find(value => value.includes('media="(prefers-color-scheme: ' + mode + ')"'));
+        assert.ok(tag?.includes('content="' + color + '"'), path + ' ' + mode);
+      }
+    }
+  });
+
+  it('ships collapsed theme disclosures with unique targets and no hard-coded html palette', () => {
+    for (const path of pages) {
+      const html = readBuiltHtml(path);
+      assert.doesNotMatch(html, /<html[^>]*class="[^"]*\b(?:light|dark)\b/);
+      const triggers = html.match(/<button[^>]*aria-label="Theme preferences"[^>]*>/g) ?? [];
+      assert.equal(triggers.length, 2, path);
+      const ids = triggers.map(tag => {
+        assert.match(tag, /aria-expanded="false"/);
+        const id = tag.match(/aria-controls="([^"]+)"/)?.[1];
+        assert.ok(id && html.includes('id="' + id + '" hidden'), path);
+        return id;
+      });
+      assert.equal(new Set(ids).size, 2, path);
+    }
+  });
+});

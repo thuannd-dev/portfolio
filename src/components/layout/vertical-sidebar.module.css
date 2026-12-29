@@ -1,3 +1,20 @@
+/* The monogram and controls use 146px. Reserve the remaining space
+   for the wordmark at enlarged font sizes without shrinking tap targets. */
+@media (min-width: 340px) {
+  @container page (width < calc(150px + 9rem)) {
+    .mobileHeader {
+      padding-inline: 8px;
+    }
+
+    .mobileHeader,
+    .mobileHeader > a,
+    .mobileHeader > div,
+    .mobileHeader > div > div {
+      gap: 3px;
+    }
+  }
+}
+
 /* The logo and actions grow at 840px and with larger root fonts. Choose
    spacing from the space left between them, keeping the original type tiers. */
 .links {

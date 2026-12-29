@@ -151,6 +151,12 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
+function spherePalette(light: boolean) {
+  return light
+    ? { base: '#cfd7c9', mid: '#a7c4b0', mint: '#62c997', lime: '#b4de28', mode: 1 }
+    : { base: '#101510', mid: '#163928', mint: '#55d99c', lime: '#c8f135', mode: 0 };
+}
+
 export function HeroSphereCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const materialRef = useRef<THREE.ShaderMaterial | null>(null);
@@ -162,22 +168,14 @@ export function HeroSphereCanvas() {
   // Update shader palette smoothly when Dark / Light theme toggles (including under reduced motion)
   useEffect(() => {
     const mat = materialRef.current;
-    if (!mat) return;
+    if (!mat || !resolvedTheme) return;
 
-    const isLight = resolvedTheme === 'light';
-    if (isLight) {
-      mat.uniforms.uColorBase.value.set('#cfd7c9');
-      mat.uniforms.uColorMid.value.set('#a7c4b0');
-      mat.uniforms.uColorMint.value.set('#62c997');
-      mat.uniforms.uColorLime.value.set('#b4de28');
-      mat.uniforms.uLightMode.value = 1.0;
-    } else {
-      mat.uniforms.uColorBase.value.set('#101510');
-      mat.uniforms.uColorMid.value.set('#163928');
-      mat.uniforms.uColorMint.value.set('#55d99c');
-      mat.uniforms.uColorLime.value.set('#c8f135');
-      mat.uniforms.uLightMode.value = 0.0;
-    }
+    const palette = spherePalette(resolvedTheme === 'light');
+    mat.uniforms.uColorBase.value.set(palette.base);
+    mat.uniforms.uColorMid.value.set(palette.mid);
+    mat.uniforms.uColorMint.value.set(palette.mint);
+    mat.uniforms.uColorLime.value.set(palette.lime);
+    mat.uniforms.uLightMode.value = palette.mode;
 
     // Force an immediate single-frame redraw so reduced-motion static frames reflect theme changes
     renderOnceRef.current?.();
@@ -217,7 +215,7 @@ export function HeroSphereCanvas() {
     const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 100);
     camera.position.z = 6.2;
 
-    const isLightInitial = document.documentElement.classList.contains('light');
+    const initial = spherePalette(getComputedStyle(document.documentElement).colorScheme !== 'dark');
 
     const material = new THREE.ShaderMaterial({
       vertexShader: VERTEX_SHADER,
@@ -225,11 +223,11 @@ export function HeroSphereCanvas() {
       transparent: true,
       uniforms: {
         uTime: { value: 0 },
-        uColorBase: { value: new THREE.Color(isLightInitial ? '#cfd7c9' : '#101510') },
-        uColorMid: { value: new THREE.Color(isLightInitial ? '#a7c4b0' : '#163928') },
-        uColorMint: { value: new THREE.Color(isLightInitial ? '#62c997' : '#55d99c') },
-        uColorLime: { value: new THREE.Color(isLightInitial ? '#b4de28' : '#c8f135') },
-        uLightMode: { value: isLightInitial ? 1.0 : 0.0 },
+        uColorBase: { value: new THREE.Color(initial.base) },
+        uColorMid: { value: new THREE.Color(initial.mid) },
+        uColorMint: { value: new THREE.Color(initial.mint) },
+        uColorLime: { value: new THREE.Color(initial.lime) },
+        uLightMode: { value: initial.mode },
       },
     });
     materialRef.current = material;
@@ -360,7 +358,7 @@ export function HeroSphereCanvas() {
     };
   }, []);
 
-  const isLight = resolvedTheme === 'light';
+  const isLight = resolvedTheme !== 'dark';
   const showFallback = webglFailed || !webglReady;
 
   return (

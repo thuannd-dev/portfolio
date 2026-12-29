@@ -280,7 +280,10 @@ export function VerticalSidebar() {
       {/* Mobile Top Header — keeps menu controls inside 320px even under 150–200% font scaling */}
       <header
         id="mobile-site-header"
-        className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-3.5 py-2.5 backdrop-blur-md sm:px-5 sm:py-3 lg:hidden"
+        className={cn(
+          styles.mobileHeader,
+          'sticky top-0 z-40 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-3.5 py-2.5 backdrop-blur-md sm:px-5 sm:py-3 lg:hidden'
+        )}
       >
         <Link href="/" className="flex min-w-0 items-center gap-2.5 rounded-md sm:gap-3">
           <Monogram label={profile.monogram} className="h-[36px] w-[36px] shrink-0" />

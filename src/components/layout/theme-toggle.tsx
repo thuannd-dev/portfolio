@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
+import { usePathname } from 'next/navigation';
 import { Moon, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ThemePreferences } from './theme-preferences';
 
 interface ThemeToggleProps {
   className?: string;
@@ -11,30 +13,32 @@ interface ThemeToggleProps {
 
 export function ThemeToggle({ className }: ThemeToggleProps) {
   const { resolvedTheme, setTheme } = useTheme();
+  const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const isDark = !mounted || resolvedTheme === 'dark';
+  const next = resolvedTheme === 'dark' ? 'light' : 'dark';
+  const label = mounted ? `Switch to ${next} mode` : 'Toggle theme';
 
   return (
-    <button
-      type="button"
-      onClick={() => setTheme(isDark ? 'light' : 'dark')}
-      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className={cn(
-        'group inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-glass)] text-[var(--text-primary)] backdrop-blur-md transition-all duration-200 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] cursor-pointer',
-        className
-      )}
-    >
-      {isDark ? (
-        <Sun className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45" />
-      ) : (
-        <Moon className="h-4 w-4 transition-transform duration-300 group-hover:-rotate-12" />
-      )}
-    </button>
+    <div className="relative flex shrink-0 items-center gap-1">
+      <ThemePreferences key={pathname} />
+      <button
+        type="button"
+        onClick={() => setTheme(next)}
+        aria-label={label}
+        title={label}
+        className={cn(
+          'group inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-glass)] text-[var(--text-primary)] backdrop-blur-md transition-colors duration-200 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]',
+          className
+        )}
+      >
+        <Sun aria-hidden="true" className="[display:var(--switch-to-light)] h-4 w-4 transition-transform duration-300 group-hover:rotate-45" />
+        <Moon aria-hidden="true" className="[display:var(--switch-to-dark)] h-4 w-4 transition-transform duration-300 group-hover:-rotate-12" />
+      </button>
+    </div>
   );
 }

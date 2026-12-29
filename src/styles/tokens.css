@@ -1,7 +1,20 @@
 /* ==========================================================================
-   Design Tokens — Obsidian + Electric Lime / Mint (Dark Default / Light Mode)
+   Design Tokens — Obsidian + Electric Lime / Mint (System / Light / Dark)
    Inspired by Tech Minimalist architecture (#4) + Bold Dev Editorial (#1/#2)
    ========================================================================== */
+
+/* The saved class wins. Without JS (or before hydration), use the OS. */
+@custom-variant palette-dark {
+  &.dark {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:not(.light):not(.dark) {
+      @slot;
+    }
+  }
+}
 
 :root {
   /* Typography */
@@ -23,38 +36,10 @@
   /* Easing */
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Default (Dark Theme — Obsidian Ink) */
-  --bg-primary: #0d0f0c;
-  --bg-surface: #151914;
-  --bg-surface-elevated: #1b2019;
-  --bg-surface-hover: #21281f;
-  --bg-glass: rgba(13, 15, 12, 0.78);
-
-  --border-subtle: rgba(244, 245, 240, 0.09);
-  --border-strong: rgba(244, 245, 240, 0.18);
-  --border-accent: rgba(200, 241, 53, 0.42);
-
-  --accent-primary: #c8f135;
-  --accent-primary-fg: #0d0f0c;
-  --accent-secondary: #7cf0b0;
-  --accent-highlight-bg: #c8f135;
-  --accent-highlight-fg: #0d0f0c;
-  --accent-glow: rgba(200, 241, 53, 0.14);
-  --accent-mint-glow: rgba(124, 240, 176, 0.12);
-
-  --text-primary: #f4f5f0;
-  --text-secondary: #a5aba0;
-  --text-muted: #919a8c;
-  --text-danger: #fca5a5;
-  --bg-danger: rgba(239, 68, 68, 0.14);
-  --border-danger: rgba(248, 113, 113, 0.45);
-
-  --shadow-card: 0 20px 50px -20px rgba(0, 0, 0, 0.7);
-  --shadow-tactile: 4px 4px 0px #c8f135;
-  --grid-dot: rgba(244, 245, 240, 0.06);
-}
-
-.light {
+  color-scheme: light;
+  --code-bg: #ffffff;
+  --switch-to-light: none;
+  --switch-to-dark: block;
   --bg-primary: #faf9f5;
   --bg-surface: #f1efe8;
   --bg-surface-elevated: #ffffff;
@@ -83,4 +68,39 @@
   --shadow-card: 0 18px 40px -22px rgba(20, 22, 13, 0.18);
   --shadow-tactile: 4px 4px 0px #14160d;
   --grid-dot: rgba(20, 22, 13, 0.08);
+
+  @variant palette-dark {
+    color-scheme: dark;
+    --code-bg: #111510;
+    --switch-to-light: block;
+    --switch-to-dark: none;
+    --bg-primary: #0d0f0c;
+    --bg-surface: #151914;
+    --bg-surface-elevated: #1b2019;
+    --bg-surface-hover: #21281f;
+    --bg-glass: rgba(13, 15, 12, 0.78);
+
+    --border-subtle: rgba(244, 245, 240, 0.09);
+    --border-strong: rgba(244, 245, 240, 0.18);
+    --border-accent: rgba(200, 241, 53, 0.42);
+
+    --accent-primary: #c8f135;
+    --accent-primary-fg: #0d0f0c;
+    --accent-secondary: #7cf0b0;
+    --accent-highlight-bg: #c8f135;
+    --accent-highlight-fg: #0d0f0c;
+    --accent-glow: rgba(200, 241, 53, 0.14);
+    --accent-mint-glow: rgba(124, 240, 176, 0.12);
+
+    --text-primary: #f4f5f0;
+    --text-secondary: #a5aba0;
+    --text-muted: #919a8c;
+    --text-danger: #fca5a5;
+    --bg-danger: rgba(239, 68, 68, 0.14);
+    --border-danger: rgba(248, 113, 113, 0.45);
+
+    --shadow-card: 0 20px 50px -20px rgba(0, 0, 0, 0.7);
+    --shadow-tactile: 4px 4px 0px #c8f135;
+    --grid-dot: rgba(244, 245, 240, 0.06);
+  }
 }

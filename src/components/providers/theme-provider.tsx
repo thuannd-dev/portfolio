@@ -1,6 +1,7 @@
 'use client';
 
 import { ThemeProvider as NextThemesProvider } from 'next-themes';
+import { ThemeColorSync } from './theme-color-sync';
 import type { ReactNode } from 'react';
 
 interface ThemeProviderProps {
@@ -11,11 +12,14 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   return (
     <NextThemesProvider
       attribute="class"
-      defaultTheme="dark"
+      storageKey="theme"
+      defaultTheme="system"
       themes={['dark', 'light']}
-      enableSystem={false}
+      enableSystem
+      enableColorScheme
       disableTransitionOnChange={false}
     >
+      <ThemeColorSync />
       {children}
     </NextThemesProvider>
   );

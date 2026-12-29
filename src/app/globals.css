@@ -101,7 +101,7 @@
 
 /* Rehype Pretty Code (Shiki) Dual Theme Integration */
 .prose-mdx pre {
-  background-color: #111510 !important;
+  background-color: var(--code-bg) !important;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 1.15rem 1.25rem;
@@ -110,10 +110,6 @@
   font-size: 0.875rem;
   line-height: 1.7;
   margin: 1.5rem 0;
-}
-
-.light .prose-mdx pre {
-  background-color: #ffffff !important;
 }
 
 .prose-mdx code {
@@ -130,11 +126,15 @@
 }
 
 .prose-mdx code[data-theme] span {
-  color: var(--shiki-dark);
+  color: var(--shiki-light);
 }
 
-.light .prose-mdx code[data-theme] span {
-  color: var(--shiki-light);
+:root {
+  @variant palette-dark {
+    & .prose-mdx code[data-theme] span {
+      color: var(--shiki-dark);
+    }
+  }
 }
 
 .prose-mdx [data-line] {
