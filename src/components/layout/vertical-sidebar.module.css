@@ -50,8 +50,14 @@
 }
 
 @media (forced-colors: active) {
+  /* Forced colors paints the transparent outline as well. Use only the
+     native ring, inset so it cannot be clipped by the rail. */
+  .links > a:focus-visible {
+    outline-color: Highlight;
+  }
+
   .links > a:focus-visible::after {
-    border-color: Highlight;
+    content: none;
   }
 }
 

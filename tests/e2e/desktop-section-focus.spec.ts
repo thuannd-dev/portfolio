@@ -72,3 +72,86 @@ test('new focus wins while a section request is pending', async ({ page }) => {
   }));
   await expect(experience).toBeFocused();
 });
+
+test('Shift+Tab from Projects returns to the preceding link', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.locator('aside nav a[href="/#projects"]').press('Enter');
+  await expect(page.locator('#projects-heading')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('a[href="#highlights"]')).toBeFocused();
+});
+
+test('Ctrl+Enter opens a new page without moving the original focus', async ({ page, context }) => {
+  await page.goto('/contact', { waitUntil: 'networkidle' });
+  const projects = page.locator('aside nav a[href="/#projects"]');
+  await projects.focus();
+  const opened = context.waitForEvent('page');
+  await page.keyboard.press('Control+Enter');
+  const other = await opened;
+  await expect(other).toHaveURL(/\/#projects$/);
+  await other.close();
+  await expect(page).toHaveURL(/\/contact$/);
+  await expect(projects).toBeFocused();
+});
+
+test('Tab cancels deferred focus during navigation from Contact', async ({ page }) => {
+  // Hold the home route, including prefetches, until the user has moved on.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => url.pathname === '/', async route => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto('/contact');
+  const experience = page.locator('aside nav a[href="/#experience"]');
+  try {
+    await expect(page.locator('aside nav a[href="/contact"]')).toHaveAttribute('aria-current', 'page');
+    await page.locator('aside nav a[href="/#projects"]').press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(experience).toBeFocused();
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/#projects$/);
+  await expect(page.locator('#projects-heading')).toBeInViewport();
+  await page.waitForLoadState('networkidle');
+  await expect(experience).toBeFocused();
+});
+
+test('a blocked heading focus leaves no keyboard style behind', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const heading = page.locator('#projects-heading');
+  const original = await heading.getAttribute('class');
+  await heading.evaluate(el => el.setAttribute('inert', ''));
+  await page.locator('aside nav a[href="/#projects"]').press('Enter');
+  await expect(page).toHaveURL(/\/#projects$/);
+  await expect(heading).toBeInViewport();
+  await page.evaluate(() => new Promise<void>(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+  await expect(heading).not.toBeFocused();
+  expect(await heading.getAttribute('class')).toBe(original);
+});
+
+test.describe('normal motion', () => {
+  test.use({ reducedMotion: 'no-preference' });
+  test('keyboard and pointer settle at the same section offset', async ({ page }) => {
+    for (const method of ['Enter', 'click']) {
+      await page.goto('/contact', { waitUntil: 'networkidle' });
+      const link = page.locator('aside nav a[href="/#projects"]');
+      if (method === 'Enter') await link.press('Enter');
+      else await link.click();
+      await expect(page).toHaveURL(/\/#projects$/);
+      const heading = page.locator('#projects-heading');
+      if (method === 'Enter') await expect(heading).toBeFocused();
+      else await expect(heading).not.toBeFocused();
+      await expect.poll(() => page.locator('#projects').evaluate(async section => {
+        for (let i = 0; i < 4; i++) {
+          await new Promise(requestAnimationFrame);
+          if (Math.abs(section.getBoundingClientRect().top - 80) >= 1) return false;
+        }
+        return true;
+      })).toBe(true);
+    }
+  });
+});

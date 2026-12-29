@@ -90,7 +90,7 @@ function InteractiveSvgStage({
   } = surface;
   // Keyboard navigation may reveal a different node without selecting it.
   const [keyboardTarget, setKeyboardTarget] = useState<string | null>(null);
-  const { stageRef, canvasRef, fitDims } = useStageLayout(
+  const { stageRef, canvasRef, fitDims, hasHintSpace } = useStageLayout(
     surface,
     view,
     keyboardTarget ?? selectedNodeId,
@@ -298,7 +298,7 @@ function InteractiveSvgStage({
       </div>
 
       {/* Subtle pan indicator when zoomed */}
-      {canPan && !selectedNodeId && !keyboardTarget ? (
+      {canPan && hasHintSpace && !selectedNodeId && !keyboardTarget ? (
         <div
           data-pan-hint=""
           aria-hidden="true"

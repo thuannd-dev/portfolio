@@ -63,14 +63,14 @@ export function VerticalSidebar() {
       const target =
         document.getElementById(headingId) ?? document.getElementById(sectionId);
       if (target && (!request || window.location.hash === '#' + sectionId)) {
-        if (request) {
-          request.abort();
+        request?.abort();
+        target.focus({ preventScroll: true });
+        if (request && document.activeElement === target) {
           target.classList.add(styles.sectionTarget);
           target.addEventListener('blur', () => target.classList.remove(styles.sectionTarget), {
             once: true,
           });
         }
-        target.focus({ preventScroll: true });
         return;
       }
       attempts += 1;

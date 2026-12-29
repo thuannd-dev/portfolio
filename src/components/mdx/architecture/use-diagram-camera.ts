@@ -59,6 +59,7 @@ export type DiagramCamera = ReturnType<typeof useDiagramCamera>;
 function measure(stage: HTMLElement, canvas: HTMLElement) {
   const css = getComputedStyle(stage);
   return {
+    rem: parseFloat(getComputedStyle(stage.ownerDocument.documentElement).fontSize),
     width: stage.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
     height: stage.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
     originX: canvas.offsetLeft - parseFloat(css.paddingLeft) + canvas.offsetWidth / 2,
@@ -71,6 +72,7 @@ function measure(stage: HTMLElement, canvas: HTMLElement) {
 function sameSize(a: ReturnType<typeof measure> | null, b: ReturnType<typeof measure>) {
   return (
     a?.width === b.width &&
+    a.rem === b.rem &&
     a.height === b.height &&
     a.originX === b.originX &&
     a.originY === b.originY &&
@@ -253,5 +255,10 @@ export function useStageLayout(
     };
   }, [active, box, camera, fullscreen, scrollLeft, selectedId, setCamera, stageRef, view]);
 
-  return { stageRef, canvasRef, fitDims };
+  // At enlarged text sizes, reserve 3rem below the projected canvas for
+  // the hint and its bottom inset. Never shrink the diagram to fit a hint.
+  const hasHintSpace = !fullscreen || !box || box.rem <= 16 ||
+    (fitHeight !== undefined &&
+      (box.height - fitHeight * camera.scale) / 2 - camera.pan.y >= 3 * box.rem);
+  return { stageRef, canvasRef, fitDims, hasHintSpace };
 }
