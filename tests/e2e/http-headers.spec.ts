@@ -41,3 +41,24 @@ test('security headers cover sitemap, assets, errors and safe API responses', as
     }
   }
 });
+
+test('favicon and inline diagrams work independently of the raster optimizer', async ({ page, request }) => {
+  const icon = await request.get('/icon.svg');
+  expect(await icon.text()).toContain('<svg');
+  const optimized = await request.get('/_next/image', {
+    params: { url: '/images/studyhub-grading.png', w: 640, q: 75 },
+    headers: { Accept: 'image/webp' },
+  });
+  expect(optimized.status()).toBe(200);
+  expect(header(optimized, 'content-type')).toBe('image/webp');
+  expect(header(optimized, 'content-security-policy')).toContain('sandbox');
+  await page.goto('/projects/study-hub');
+  await expect(page.locator('link[rel="icon"][href^="/icon.svg"]')).toHaveCount(1);
+  await expect(page.locator('figure [data-diagram-canvas] svg').first()).toBeVisible();
+  const image = page.locator('img[src*="studyhub-grading"]').first();
+  await image.scrollIntoViewIfNeeded();
+  expect(await image.evaluate(async (el: HTMLImageElement) => {
+    await el.decode();
+    return el.naturalWidth;
+  })).toBeGreaterThan(0);
+});

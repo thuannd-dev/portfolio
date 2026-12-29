@@ -337,3 +337,9 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
     );
   });
 });
+
+it('keeps SVG optimization off and both raster formats enabled', () => {
+  const { config } = JSON.parse(fs.readFileSync('.next/required-server-files.json', 'utf8'));
+  assert.equal(config.images.dangerouslyAllowSVG, false);
+  assert.deepEqual(config.images.formats, ['image/avif', 'image/webp']);
+});
