@@ -24,6 +24,37 @@
   padding-inline: clamp(0px, (100cqh - 322px) / 14, 8px);
 }
 
+/* A normal offset outline extends beyond the scrollport at the first
+   and last link. Keep both vertical edges inside the link's height. */
+.links > a:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+
+.links > a:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0 -3px;
+  border: 2px solid var(--accent-primary);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.links > a[aria-current]:focus-visible > [aria-hidden] {
+  opacity: 1;
+}
+
+.sectionTarget:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  .links > a:focus-visible::after {
+    border-color: Highlight;
+  }
+}
+
 @media (min-height: 660px) {
   @container rail (height >= 460px) {
     .links {

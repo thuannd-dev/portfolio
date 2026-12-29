@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -47,26 +47,37 @@ export function VerticalSidebar() {
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const skipReturnFocusRef = useRef(false);
   const pendingSectionIdRef = useRef<string | null>(null);
+  const keyboardRequest = useRef<AbortController | null>(null);
 
   const activeSection = useActiveHeading(HOME_SECTION_IDS, {
     offset: 140,
     enabled: pathname === '/',
   });
 
-  const focusSectionHeading = useCallback((sectionId: string) => {
+  const focusSectionHeading = useCallback((sectionId: string, request?: AbortController) => {
     const headingId = `${sectionId}-heading`;
     let attempts = 0;
 
     const tryFocus = () => {
+      if (request?.signal.aborted) return;
       const target =
         document.getElementById(headingId) ?? document.getElementById(sectionId);
-      if (target) {
+      if (target && (!request || window.location.hash === '#' + sectionId)) {
+        if (request) {
+          request.abort();
+          target.classList.add(styles.sectionTarget);
+          target.addEventListener('blur', () => target.classList.remove(styles.sectionTarget), {
+            once: true,
+          });
+        }
         target.focus({ preventScroll: true });
         return;
       }
       attempts += 1;
       if (attempts < 20) {
         requestAnimationFrame(tryFocus);
+      } else {
+        request?.abort();
       }
     };
 
@@ -74,6 +85,33 @@ export function VerticalSidebar() {
       requestAnimationFrame(tryFocus);
     });
   }, []);
+
+  // Let Next own the hash and scroll. A later interaction must win over
+  // delayed focus, especially while the home route is still loading.
+  function handleDesktopLink(event: MouseEvent<HTMLAnchorElement>, sectionId?: string) {
+    if (!sectionId || event.defaultPrevented || event.button !== 0 || event.detail !== 0 ||
+        event.metaKey || event.ctrlKey || event.altKey || event.shiftKey ||
+        event.currentTarget.target === '_blank') return;
+
+    keyboardRequest.current?.abort();
+    const request = new AbortController();
+    keyboardRequest.current = request;
+    const cancel = () => request.abort();
+    const options = { signal: request.signal, capture: true };
+    for (const type of ['pointerdown', 'keydown', 'focusin', 'popstate']) {
+      window.addEventListener(type, cancel, options);
+    }
+    const expiry = window.setTimeout(cancel, 5000);
+    request.signal.addEventListener('abort', () => {
+      window.clearTimeout(expiry);
+      keyboardRequest.current = null;
+      pendingSectionIdRef.current = null;
+    }, { once: true });
+    if (pathname === '/') focusSectionHeading(sectionId, request);
+    else pendingSectionIdRef.current = sectionId;
+  }
+
+  useEffect(() => () => keyboardRequest.current?.abort(), []);
 
   const closeDrawer = useCallback(() => {
     setMobileOpen(false);
@@ -96,13 +134,15 @@ export function VerticalSidebar() {
     [focusSectionHeading, pathname]
   );
 
-  // Close mobile drawer on route change and fulfill cross-route section heading focus
+  // The sidebar stays mounted when navigating back to a home section.
   useEffect(() => {
     setMobileOpen(false);
     if (pathname === '/' && pendingSectionIdRef.current) {
       const sectionId = pendingSectionIdRef.current;
       pendingSectionIdRef.current = null;
-      focusSectionHeading(sectionId);
+      focusSectionHeading(sectionId, keyboardRequest.current ?? undefined);
+    } else if (pathname !== '/') {
+      keyboardRequest.current?.abort();
     }
   }, [focusSectionHeading, pathname]);
 
@@ -162,7 +202,7 @@ export function VerticalSidebar() {
         <div className="flex min-h-0 w-full flex-1 justify-center [container:rail/size]">
           <nav
             aria-label="Site sections"
-            className="flex flex-col items-center overflow-y-auto py-[2px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex w-full flex-col items-center overflow-y-auto py-[2px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             <div className={styles.links}>
               {NAV_ITEMS.map((item) => {
@@ -171,6 +211,7 @@ export function VerticalSidebar() {
                   <Link
                     key={item.label}
                     href={item.href}
+                    onClick={event => handleDesktopLink(event, item.sectionId)}
                     aria-current={active ? (pathname === '/' ? 'location' : 'page') : undefined}
                     className={cn(
                       'group relative flex items-center justify-center rounded-sm font-mono font-medium uppercase transition-colors duration-200 [writing-mode:vertical-rl] rotate-180',
@@ -181,12 +222,7 @@ export function VerticalSidebar() {
                   >
                     <span
                       aria-hidden="true"
-                      className={cn(
-                        'absolute -right-[10px] top-1/2 h-3 w-[2px] -translate-y-1/2 transition-all duration-200 [@media(min-height:840px)]:h-5',
-                        active
-                          ? 'bg-[var(--accent-primary)] opacity-100'
-                          : 'bg-[var(--text-primary)] opacity-0 group-hover:opacity-40'
-                      )}
+                      className="pointer-events-none absolute -right-[10px] top-1/2 h-3 w-[2px] -translate-y-1/2 bg-[var(--accent-primary)] opacity-0 transition-opacity duration-200 [@media(min-height:840px)]:h-5"
                     />
                     {item.label}
                   </Link>
@@ -229,7 +265,7 @@ export function VerticalSidebar() {
             rel="noopener noreferrer"
             aria-label="Download Resume PDF"
             title="View / Download Resume (PDF)"
-            className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-muted)] transition-all duration-200 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] [@media(min-height:840px)]:mt-1 [@media(min-height:840px)]:h-8 [@media(min-height:840px)]:w-8"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-subtle)] text-[var(--text-muted)] transition-colors duration-200 hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)] [@media(min-height:840px)]:mt-1 [@media(min-height:840px)]:h-8 [@media(min-height:840px)]:w-8"
           >
             <FileText className="h-3.5 w-3.5 [@media(min-height:840px)]:h-4 [@media(min-height:840px)]:w-4" />
           </a>

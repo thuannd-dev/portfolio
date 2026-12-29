@@ -1,0 +1,43 @@
+.dialog {
+  container: diagram-dialog / size;
+}
+
+/* In a narrow dialog with enlarged text, rem-based controls can fill the
+   entire height. Preserve the 40px touch targets and give Fit real space. */
+@container diagram-dialog ((width < 18rem) and (height < 27rem)) or (height < 15rem) {
+  .dialog [data-diagram-toolbar] {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .dialog [data-diagram-toolbar] :is([role="group"], [role="tablist"], [data-zoom-controls]) {
+    padding: 2px;
+  }
+
+  .dialog [data-diagram-toolbar] button {
+    min-height: 40px;
+    height: auto;
+    min-width: 40px;
+    padding: 4px 6px;
+    gap: 4px;
+  }
+
+  .dialog [data-zoom-controls] button,
+  .dialog [data-zoom-reset] {
+    width: auto;
+  }
+
+  .dialog [data-diagram-stage] {
+    padding: 6px;
+  }
+
+  .dialog [data-diagram-inspector] {
+    min-height: 0;
+    max-height: min(30cqh, 144px);
+    padding: 8px;
+  }
+
+  .dialog [data-pan-hint] {
+    display: none;
+  }
+}

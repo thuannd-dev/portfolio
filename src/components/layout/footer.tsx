@@ -15,7 +15,7 @@ export function Footer() {
             {profile.location}
           </p>
 
-          <div className="flex max-w-full shrink-0 flex-wrap @min-[40rem]/page:w-max items-center gap-x-3.5 gap-y-2" aria-label="Social profiles">
+          <div role="group" className="flex max-w-full shrink-0 flex-wrap @min-[40rem]/page:w-max items-center gap-x-3.5 gap-y-2" aria-label="Social profiles">
             {profile.socials.map((social) => {
               const Icon =
                 social.icon === 'github'

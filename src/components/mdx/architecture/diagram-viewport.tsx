@@ -32,6 +32,7 @@ import {
 import { useDialogFocusTrap } from '@/hooks/use-dialog-focus-trap';
 import { useMotionPreference } from '@/hooks/use-motion-preference';
 import { cn } from '@/lib/utils';
+import styles from './diagram-viewport.module.css';
 import type { ProjectDiagramConfig } from './diagram-configs';
 import { MAX_SCALE, MIN_SCALE } from './diagram-geometry';
 import { useDiagramCamera, useStageLayout, type DiagramCamera } from './use-diagram-camera';
@@ -299,6 +300,7 @@ function InteractiveSvgStage({
       {/* Subtle pan indicator when zoomed */}
       {canPan && !selectedNodeId && !keyboardTarget ? (
         <div
+          data-pan-hint=""
           aria-hidden="true"
           className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/90 px-2.5 py-1 font-mono text-[10px] text-[var(--text-muted)] backdrop-blur-sm"
         >
@@ -616,7 +618,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
       zoom,
     }: DiagramCamera
   ) => (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 compact:px-[4.5vw] py-2 sm:px-4 [@media(max-height:500px)]:py-1.5">
+    <div data-diagram-toolbar="" className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 compact:px-[4.5vw] py-2 sm:px-4 [@media(max-height:500px)]:py-1.5">
       {/* Left: View tabs or view label */}
       <div className="flex flex-wrap items-center gap-2">
         {config.views.length > 1 ? (
@@ -709,7 +711,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
         </div>
 
         {displayMode === 'diagram' ? (
-          <div className="inline-flex min-w-0 max-w-full items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+          <div data-zoom-controls="" className="inline-flex min-w-0 max-w-full items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
             <button
               type="button"
               onClick={() => zoom(-ZOOM_STEP)}
@@ -736,6 +738,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
 
         {displayMode === 'diagram' && (camera.scale !== 1 || camera.pan.x !== 0 || camera.pan.y !== 0) ? (
           <button
+            data-zoom-reset=""
             type="button"
             onClick={reset}
             aria-label="Reset zoom and pan"
@@ -775,6 +778,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
 
   const renderInspector = (fullscreen: boolean) => (
     <div
+      data-diagram-inspector=""
       className={cn(
         'flex flex-col overflow-y-auto overscroll-contain border-t border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)]/85 px-4 py-3',
         fullscreen
@@ -1023,7 +1027,7 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
                 aria-label={`${config.ariaLabel} (Fullscreen)`}
                 tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
-                className="flex h-[90vh] w-[95vw] max-w-[1440px] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl"
+                className={cn(styles.dialog, 'flex h-[90vh] w-[95vw] max-w-[1440px] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl')}
               >
                 {renderToolbar(true, modal)}
                 {renderMainBody(true)}
