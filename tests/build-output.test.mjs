@@ -338,8 +338,98 @@ describe('Compiled Next.js HTML verification (TOC, SEO, JSON-LD, SSR)', () => {
   });
 });
 
-it('keeps SVG optimization off and both raster formats enabled', () => {
-  const { config } = JSON.parse(fs.readFileSync('.next/required-server-files.json', 'utf8'));
-  assert.equal(config.images.dangerouslyAllowSVG, false);
-  assert.deepEqual(config.images.formats, ['image/avif', 'image/webp']);
+function decoded(text) {
+  return text.replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+}
+
+function uniqueMeta(html, key) {
+  const values = [...html.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]*)"/g)]
+    .filter(m => m[1] === key);
+  assert.equal(values.length, 1, key);
+  return decoded(values[0][2]);
+}
+
+describe('Production SEO and image configuration', () => {
+  it('keeps SVG optimization off and both raster formats enabled', () => {
+    const { config } = JSON.parse(fs.readFileSync('.next/required-server-files.json', 'utf8'));
+    assert.equal(config.images.dangerouslyAllowSVG, false);
+    assert.deepEqual(config.images.formats, ['image/avif', 'image/webp']);
+  });
+
+  for (const slug of getSlugs('projects')) {
+    it('matches PNG bytes, alt, social URLs and linked data for ' + slug, () => {
+      const { data } = matter(fs.readFileSync('content/projects/' + slug + '.mdx', 'utf8'));
+      const bytes = fs.readFileSync('public' + data.coverImage);
+      assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+      assert.equal(bytes.toString('ascii', 12, 16), 'IHDR');
+      const rel = 'projects/' + slug + '.html';
+      const html = readBuiltHtml(rel);
+      const keys = [...html.matchAll(/<meta property="(og:image[^"]*)"/g)].map(m => m[1]);
+      assert.deepEqual(keys, ['og:image', 'og:image:secure_url', 'og:image:width',
+        'og:image:height', 'og:image:type', 'og:image:alt']);
+      const url = SITE_URL + data.coverImage;
+      for (const key of ['og:image', 'og:image:secure_url', 'twitter:image']) {
+        assert.equal(uniqueMeta(html, key), url);
+      }
+      for (const key of ['og:image:alt', 'twitter:image:alt']) {
+        assert.equal(uniqueMeta(html, key), data.coverAlt);
+      }
+      assert.equal(uniqueMeta(html, 'og:image:type'), 'image/png');
+      assert.equal(uniqueMeta(html, 'og:image:width'), String(bytes.readUInt32BE(16)));
+      assert.equal(uniqueMeta(html, 'og:image:height'), String(bytes.readUInt32BE(20)));
+      const { graph } = parseJsonLdTypes(html, rel);
+      assert.deepEqual(graph.find(x => x['@type'] === 'TechArticle').image, [url]);
+    });
+  }
+
+  it('keeps the original 1200 × 630 JPEG for home and articles', async () => {
+    const { default: sharp } = await import('sharp');
+    const file = '/images/og-cover-v2.jpg';
+    const { width, height, format } = await sharp('public' + file).metadata();
+    assert.deepEqual([width, height, format], [1200, 630, 'jpeg']);
+    for (const rel of ['index.html', 'articles.html', ...getSlugs('articles').map(s => 'articles/' + s + '.html')]) {
+      const html = readBuiltHtml(rel);
+      assert.equal(uniqueMeta(html, 'og:image:type'), 'image/jpeg');
+      assert.equal(uniqueMeta(html, 'og:image:width'), String(width));
+      assert.equal(uniqueMeta(html, 'og:image:height'), String(height));
+      for (const key of ['og:image', 'og:image:secure_url', 'twitter:image']) {
+        assert.equal(uniqueMeta(html, key), SITE_URL + file);
+      }
+    }
+  });
+
+  it('shortens only four document titles and preserves original headlines and breadcrumbs', () => {
+    const overrides = {
+      'projects/hybrid-graphrag-agent-platform': 'Hybrid GraphRAG & Agentic AI Platform',
+      'articles/react-agent-and-mcp-tool-engine': 'ReAct Agents & MCP Runtime Guardrails',
+      'articles/hybrid-graphrag-qdrant-neo4j': 'Hybrid GraphRAG with Qdrant & Neo4j',
+      'articles/concurrency-and-idempotency-in-dotnet-ecommerce': 'Preventing Overselling in .NET',
+    };
+    const author = 'Nguyen Duong Thuan';
+    const suffix = ' · ' + author;
+    function assertTitle(html, expected) {
+      const titles = [...html.matchAll(/<title>(.*?)<\/title>/g)].map(m => decoded(m[1]));
+      assert.deepEqual(titles, [expected]);
+      assert.equal(titles[0].split(author).length, 2);
+    }
+    assertTitle(readBuiltHtml('index.html'), author + ' — Software Engineer (.NET, Python & AI)');
+    for (const key of ['projects', 'articles', 'uses']) {
+      assertTitle(readBuiltHtml(key + '.html'), key[0].toUpperCase() + key.slice(1) + suffix);
+    }
+    for (const group of ['projects', 'articles']) {
+      for (const slug of getSlugs(group)) {
+        const key = group + '/' + slug;
+        const { data } = matter(fs.readFileSync('content/' + key + '.mdx', 'utf8'));
+        const html = readBuiltHtml(key + '.html');
+        const original = data.title + (group === 'projects' ? ' — Case Study' : '');
+        assertTitle(html, (overrides[key] ?? original) + suffix);
+        assert.equal(uniqueMeta(html, 'og:title'), original + suffix);
+        assert.equal(uniqueMeta(html, 'twitter:title'), original + suffix);
+        const { graph } = parseJsonLdTypes(html, key);
+        assert.equal(graph.find(x => x.headline)?.headline, original);
+        assert.equal(graph.find(x => x['@type'] === 'BreadcrumbList').itemListElement.at(-1).name, data.title);
+      }
+    }
+  });
 });

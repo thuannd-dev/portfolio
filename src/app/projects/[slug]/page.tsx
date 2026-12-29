@@ -10,6 +10,7 @@ import { mdxComponents } from '@/components/mdx/mdx-components';
 import { JsonLd } from '@/components/seo/json-ld';
 import { compileMdxContent, getAllProjects, getProjectBySlug } from '@/lib/mdx';
 import { buildPageMetadata, buildProjectJsonLd, DEFAULT_OG_IMAGE_PATH } from '@/lib/seo';
+import { seoTitles } from '@/data/seo-titles';
 
 interface ProjectPageProps {
   params: Promise<{ slug: string }>;
@@ -27,8 +28,10 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
   const title = `${project.meta.title} — Case Study`;
   const useDefaultCover = project.meta.coverImage.endsWith('.svg');
 
+  const path = `/projects/${slug}`;
   return buildPageMetadata({
-    path: `/projects/${slug}`,
+    path,
+    seoTitle: seoTitles[path],
     title,
     description: project.meta.seoDescription,
     type: 'article',

@@ -8,12 +8,16 @@ export const DEFAULT_OG_IMAGE_URL = `${SITE_URL}${DEFAULT_OG_IMAGE_PATH}`;
 // Only publish dimensions for assets whose actual sizes are known.
 const socialImageDetails: Record<string, { width: number; height: number; type: string }> = {
   [DEFAULT_OG_IMAGE_PATH]: { width: 1200, height: 630, type: 'image/jpeg' },
+  '/images/graphrag-chat-preview.png': { width: 1024, height: 640, type: 'image/png' },
+  '/images/glasses-ecommerce-preview.png': { width: 1024, height: 640, type: 'image/png' },
+  '/images/reactivities-preview.png': { width: 1024, height: 576, type: 'image/png' },
   '/images/studyhub-grading.png': { width: 1200, height: 630, type: 'image/png' },
 };
 
 interface PageMetadataOptions {
   path: string;
   title?: string;
+  seoTitle?: string;
   description: string;
   type?: 'website' | 'article';
   imagePath?: string;
@@ -25,6 +29,7 @@ interface PageMetadataOptions {
 export function buildPageMetadata({
   path,
   title,
+  seoTitle,
   description,
   type = 'website',
   imagePath = DEFAULT_OG_IMAGE_PATH,
@@ -38,12 +43,13 @@ export function buildPageMetadata({
     ? imagePath
     : `${SITE_URL}${imagePath.startsWith('/') ? imagePath : `/${imagePath}`}`;
   const alt = imageAlt ?? `${profile.name} — AI & Full-Stack Software Engineer Portfolio`;
+  const documentTitle = seoTitle?.trim() || title;
   const fullTitle = title
     ? `${title} · ${profile.name}`
     : `${profile.name} — Software Engineer (.NET, Python & AI)`;
 
   return {
-    ...(title ? { title } : {}),
+    ...(documentTitle ? { title: documentTitle } : {}),
     description,
     alternates: {
       canonical: absoluteUrl,

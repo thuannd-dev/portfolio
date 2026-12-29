@@ -9,6 +9,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { compileMdxContent, getAllArticles, getArticleBySlug } from '@/lib/mdx';
 import { formatCalendarDate } from '@/lib/date';
 import { buildArticleJsonLd, buildPageMetadata } from '@/lib/seo';
+import { seoTitles } from '@/data/seo-titles';
 
 interface ArticleDetailProps {
   params: Promise<{ slug: string }>;
@@ -23,8 +24,10 @@ export async function generateMetadata({ params }: ArticleDetailProps): Promise<
   const article = getArticleBySlug(slug);
   if (!article) return { title: 'Article Not Found' };
 
+  const path = `/articles/${slug}`;
   return buildPageMetadata({
-    path: `/articles/${slug}`,
+    path,
+    seoTitle: seoTitles[path],
     title: article.meta.title,
     description: article.meta.seoDescription,
     type: 'article',
