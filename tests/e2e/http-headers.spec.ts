@@ -18,7 +18,7 @@ test('security headers cover sitemap, assets, errors and safe API responses', as
     ['/missing-6b', 404, 'text/html'], ['/robots.txt', 200, 'text/plain'],
     ['/sitemap.xml', 200, 'application/xml'], ['/icon.svg', 200, 'image/svg+xml'],
     ['/resume.pdf', 200, 'application/pdf'], ['/images/studyhub-grading.png', 200, 'image/png'],
-    ['/api/contact', 405, ''],
+    ['/api/contact', 405, ''], ['/api/csp-report', 405, ''],
   ];
   for (const path of routes) resources.push([path, 200, 'text/html']);
   for (const [path, status, mime] of resources) {

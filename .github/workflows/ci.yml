@@ -58,6 +58,16 @@ jobs:
           NEXT_PUBLIC_SITE_URL: https://thuannd.cv
         run: npm run test:browser
 
+      - name: Verify the opt-in Report-Only production build on loopback
+        env:
+          NEXT_PUBLIC_SITE_URL: https://thuannd.cv
+          CSP_REPORT_ONLY: '1'
+          CSP_REPORT_ORIGIN: http://127.0.0.1:3105
+        run: |
+          npm run build
+          npm test
+          npm run test:browser -- --retries=0 --trace=retain-on-failure
+
       - name: Keep Playwright diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v4

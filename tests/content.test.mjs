@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import matter from 'gray-matter';
+import { reportingOrigin, reportOnlyHeaders } from '../src/lib/csp-config.ts';
+import { receiveReports } from '../src/lib/csp-reports.ts';
 import {
   articleFrontmatterSchema,
   FRONTMATTER_DISCIPLINES,
@@ -311,5 +313,70 @@ describe('MDX content, diagram graph & public asset integrity', () => {
       false,
       'Legacy og-image.png should be removed'
     );
+  });
+});
+
+describe('CSP reporting boundaries', () => {
+  const local = 'http://127.0.0.1:3105';
+  const production = 'https://thuannd.cv';
+  const preview = 'https://build-id.vercel.app';
+  const flags = { CSP_REPORT_ONLY: '1', CSP_REPORT_ORIGIN: local };
+  const prod = { ...flags, VERCEL_ENV: 'production', NEXT_PUBLIC_SITE_URL: production };
+  const branch = { ...flags, VERCEL_ENV: 'preview', VERCEL_URL: 'build-id.vercel.app' };
+
+  it('fails closed for missing, cross-environment and malformed destinations', () => {
+    assert.deepEqual(reportOnlyHeaders(reportingOrigin({})), []);
+    assert.equal(reportingOrigin(flags), local);
+    assert.equal(reportingOrigin({ ...prod, CSP_REPORT_ORIGIN: production }), production);
+    assert.equal(reportingOrigin({ ...branch, CSP_REPORT_ORIGIN: preview }), preview);
+    for (const env of [prod, branch, { CSP_REPORT_ONLY: '1' },
+      { ...flags, PLAYWRIGHT_PORT: '4242' }, { ...flags, CSP_REPORT_ORIGIN: production },
+      { ...branch, CSP_REPORT_ORIGIN: production }, { ...branch, VERCEL_URL: undefined },
+      { ...prod, CSP_REPORT_ORIGIN: production, NEXT_PUBLIC_SITE_URL: preview },
+      { ...prod, CSP_REPORT_ORIGIN: production + '/path' },
+      { ...prod, CSP_REPORT_ORIGIN: production + '.example.org' }]) {
+      assert.throws(() => reportingOrigin(env));
+    }
+  });
+
+  const secret = 'private-test-marker';
+  const report = { type: 'csp-violation', url: local + '/contact?q=' + secret,
+    body: { blockedURL: 'https://example.org/' + secret, disposition: 'report',
+      effectiveDirective: 'script-src-elem', referrer: secret, sample: secret, sourceFile: secret } };
+  function streamed(...chunks) {
+    const body = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+        controller.close();
+      },
+    });
+    return new Request(local, { body, duplex: 'half', method: 'POST', headers: {
+      'content-type': 'application/reports+json', cookie: secret, 'x-forwarded-for': secret,
+    } });
+  }
+
+  it('passes only aggregated allowlisted labels to the logger', async () => {
+    const records = [];
+    const status = await receiveReports(streamed(JSON.stringify([report, report])), local,
+      counts => records.push(counts));
+    assert.equal(status, 204);
+    assert.deepEqual(records, [{ 'script-src-elem/external/report': 2 }]);
+    assert.ok(!JSON.stringify(records).includes(secret));
+    for (const body of [{ disposition: 'enforce' }, { effectiveDirective: secret },
+      { blockedURL: {} }, { blockedURL: secret }]) {
+      const invalid = { ...report, body: { ...report.body, ...body } };
+      assert.equal(await receiveReports(streamed(JSON.stringify([report, invalid])), local, assert.fail), 400);
+    }
+  });
+
+  it('bounds streamed bytes with no Content-Length and does not read when off', async () => {
+    const raw = JSON.stringify([report]);
+    const request = streamed(raw, ' '.repeat(16384 - raw.length), 'x');
+    assert.equal(request.headers.get('content-length'), null);
+    assert.equal(await receiveReports(request, '', assert.fail), 404);
+    assert.equal(request.bodyUsed, false);
+    assert.equal(await receiveReports(request, local, assert.fail), 413);
+    assert.equal(await receiveReports(streamed('ả'.repeat(6000)), local, assert.fail), 413);
+    assert.equal(await receiveReports(streamed(raw.slice(0, 7), raw.slice(7)), local, () => {}), 204);
   });
 });
