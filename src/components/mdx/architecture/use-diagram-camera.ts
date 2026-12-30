@@ -29,7 +29,7 @@ const initial: Camera = { scale: 1, pan: { x: 0, y: 0 }, intent: 'track' };
 export function useDiagramCamera() {
   const [mode, setMode] = useState<Mode>('diagram');
   const [camera, setCamera] = useState(initial);
-  const scrollLeft = useRef(0);
+  const scrollLeft = useRef<number | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
   const reset = useCallback(() => {
@@ -55,6 +55,15 @@ export function useDiagramCamera() {
 }
 
 export type DiagramCamera = ReturnType<typeof useDiagramCamera>;
+
+export function recordNativeScroll(surface: DiagramCamera, el: HTMLElement) {
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  if (maxScroll <= 0) return;
+  const saved = surface.scrollLeft.current;
+  // Ignore browser resize clamping when widening the viewport shrinks maxScroll below saved.
+  if (saved !== null && saved > maxScroll && Math.abs(el.scrollLeft - maxScroll) <= 1) return;
+  surface.scrollLeft.current = el.scrollLeft;
+}
 
 function measure(stage: HTMLElement, canvas: HTMLElement) {
   const css = getComputedStyle(stage);
@@ -147,7 +156,9 @@ export function useStageLayout(
     if (!native) {
       stage.scrollLeft = 0;
       stage.scrollTop = 0;
-    } else if (intent !== 'manual') {
+    } else if (scrollLeft.current === null) {
+      scrollLeft.current = stage.scrollLeft;
+    } else {
       stage.scrollLeft = scrollLeft.current;
     }
 

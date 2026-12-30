@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { usePathname } from 'next/navigation';
 import { Moon, Sun } from 'lucide-react';
+import { resolveEffectivePalette } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { ThemePreferences } from './theme-preferences';
 
@@ -12,7 +13,7 @@ interface ThemeToggleProps {
 }
 
 export function ThemeToggle({ className }: ThemeToggleProps) {
-  const { resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme, systemTheme, setTheme } = useTheme();
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
 
@@ -20,7 +21,8 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
     setMounted(true);
   }, []);
 
-  const next = resolvedTheme === 'dark' ? 'light' : 'dark';
+  const effective = resolveEffectivePalette(resolvedTheme, systemTheme);
+  const next = effective === 'dark' ? 'light' : 'dark';
   const label = mounted ? `Switch to ${next} mode` : 'Toggle theme';
 
   return (

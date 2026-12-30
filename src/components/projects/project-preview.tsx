@@ -3,32 +3,39 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TiltFrame } from '@/components/ui/tilt-frame';
 import { useMotionPreference } from '@/hooks/use-motion-preference';
-import type { LaptopPreview } from '@/data/project-previews';
+import type { DevicePreview, Preview } from '@/data/project-previews';
+import { ScorecardPreview } from './scorecard-preview';
 import type { createDeviceScene } from '@/components/three/devices/device-scene';
 import { modelCache, registerPreview } from '@/components/three/devices/device-resources';
 import styles from './project-preview.module.css';
 
 interface Props {
-  config: LaptopPreview | { kind: 'static' };
+  config: Preview;
   label: string;
   children: ReactNode;
 }
 
 export function ProjectPreview({ config, label, children }: Props) {
+  if (config.kind === 'scorecard') return <ScorecardPreview label={label}>{children}</ScorecardPreview>;
   const poster = <TiltFrame chromeLabel={label}>{children}</TiltFrame>;
   return config.kind === 'static' ? poster : (
-    <Laptop key={config.model} model={config.model} label={label}>{poster}</Laptop>
+    <DeviceStage key={config.model} config={config} label={label}>{poster}</DeviceStage>
   );
 }
+
+const MIN_PHONES_STAGE_HEIGHT = 275;
+const MIN_LAPTOP_STAGE_WIDTH = 312;
 
 type Stage = 'poster' | 'loading' | 'ready' | 'failed';
 type Device = Awaited<ReturnType<typeof createDeviceScene>>;
 
-function Laptop({ model, label, children }: Omit<Props, 'config'> & { model: string }) {
+function DeviceStage({ config, label, children }: Props & { config: DevicePreview }) {
+  const { model } = config;
   const root = useRef<HTMLDivElement>(null);
   const mount = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
   const failed = useRef(false);
+  const screenFiles = useRef<Blob[] | undefined>(undefined);
   const reduced = useMotionPreference();
   const [stage, setStage] = useState<Stage>('poster');
 
@@ -49,14 +56,23 @@ function Laptop({ model, label, children }: Omit<Props, 'config'> & { model: str
     let away = false;
     let near = false;
     let visible = false;
+    let pendingFrame = 0;
 
     // Each controller is a unique generation, including StrictMode remounts.
     const requestSlot = registerPreview(granted => {
       if (granted) {
         current = new AbortController();
-        setStage('loading');
-        void prepare(current.signal);
+        const { signal } = current;
+        // Intersection callbacks for adjacent projects can change priority
+        // more than once in a single frame. Only start the winning requests.
+        pendingFrame = requestAnimationFrame(() => {
+          pendingFrame = 0;
+          if (signal.aborted) return;
+          setStage('loading');
+          void prepare(signal);
+        });
       } else {
+        cancelAnimationFrame(pendingFrame);
         current?.abort();
         current = undefined;
         device = undefined;
@@ -72,19 +88,39 @@ function Laptop({ model, label, children }: Omit<Props, 'config'> & { model: str
         requestSlot(false, false);
       }
       try {
-        const [{ createDeviceScene }, bytes] = await Promise.all([
+        const [{ createDeviceScene }, bytes, captures] = await Promise.all([
           import('@/components/three/devices/device-scene'),
           modelCache.read(model, signal),
-          image.decode(),
+          config.kind === 'phones' ? Promise.all(config.screens.map(async (url, i) => {
+            let file = screenFiles.current?.[i];
+            if (!file) {
+              const response = await fetch(url, { signal });
+              if (!response.ok) throw new Error('Phone screen unavailable');
+              file = await response.blob();
+            }
+            const src = URL.createObjectURL(file);
+            try {
+              const screen = new Image();
+              screen.src = src;
+              await screen.decode();
+              return { screen, file };
+            } finally {
+              URL.revokeObjectURL(src);
+            }
+          })) : undefined,
+          config.kind === 'laptop' ? image.decode() : undefined,
         ]);
         if (signal.aborted) return;
         const canvas = document.createElement('canvas');
         canvas.setAttribute('aria-hidden', 'true');
         slot.append(canvas);
         const created = await createDeviceScene({
-          canvas, host, image, bytes: bytes.slice(0), signal, opened: opened.current, onFailure: fail,
+          canvas, host, image, screens: captures?.map(item => item.screen),
+          bytes: bytes.slice(0), signal, opened: opened.current, onFailure: fail,
           onReady() {
             if (signal.aborted) return;
+            // Retain at most the two compressed files, never GPU resources.
+            screenFiles.current = captures?.map(item => item.file);
             modelCache.remember(model, bytes);
             opened.current = true;
             setStage('ready');
@@ -100,8 +136,14 @@ function Laptop({ model, label, children }: Omit<Props, 'config'> & { model: str
 
     function update() {
       if (lifetime.signal.aborted || failed.current) return;
+      // Keep the larger storefront poster when the phone stage is too short
+      // to display both angled screens clearly (below 275 CSS pixels).
+      const fits =
+        config.kind === 'phones'
+          ? slot.clientHeight >= MIN_PHONES_STAGE_HEIGHT
+          : host.clientWidth >= MIN_LAPTOP_STAGE_WIDTH;
       const eligible = near && !away && !document.hidden && !forced.matches &&
-        !motion.matches && !network?.saveData && host.clientWidth >= 312 && host.clientHeight > 0;
+        !motion.matches && !network?.saveData && fits && host.clientHeight > 0;
       requestSlot(eligible, eligible && visible);
       device?.setActive(eligible && visible);
     }
@@ -109,7 +151,7 @@ function Laptop({ model, label, children }: Omit<Props, 'config'> & { model: str
     const preload = new IntersectionObserver(entries => {
       near = entries[entries.length - 1].isIntersecting;
       update();
-    }, { rootMargin: '200px 0px' });
+    }, { rootMargin: config.kind === 'phones' ? '0px' : '200px 0px' });
     const viewport = new IntersectionObserver(entries => {
       const entry = entries[entries.length - 1];
       visible = entry.isIntersecting && entry.intersectionRatio > 0;
@@ -126,6 +168,7 @@ function Laptop({ model, label, children }: Omit<Props, 'config'> & { model: str
     const resize = new ResizeObserver(update);
     observePosition();
     resize.observe(host);
+    resize.observe(slot);
     forced.addEventListener('change', update, options);
     motion.addEventListener('change', update, options);
     network?.addEventListener?.('change', update, options);
@@ -148,10 +191,10 @@ function Laptop({ model, label, children }: Omit<Props, 'config'> & { model: str
       requestSlot(false, false);
       setStage(failed.current ? 'failed' : 'poster');
     };
-  }, [model, reduced]);
+  }, [config, model, reduced]);
 
   return (
-    <div ref={root} className={styles.preview} data-preview-state={reduced ? 'poster' : stage}>
+    <div ref={root} className={styles.preview} data-device={config.kind} data-preview-state={reduced ? 'poster' : stage}>
       <div className={styles.poster}>{children}</div>
       <div className={styles.device} aria-hidden="true">
         <div className={styles.surface} ref={mount} />

@@ -482,3 +482,26 @@ it('ships an accessible GraphRAG link and responsive poster without preloading W
   assert.doesNotMatch(link, /<canvas/);
   assert.doesNotMatch(html, /<link [^>]*\.glb/i);
 });
+
+it('keeps all four original responsive images, links and labels in server HTML', () => {
+  const html = readBuiltHtml('index.html');
+  const cards = [...html.matchAll(/<article data-project-slug="([^"]+)"[\s\S]*?<\/article>/g)];
+  const expected = [
+    ['hybrid-graphrag-agent-platform', 'laptop', 'graphrag-chat-preview.png', 'Sanitized UI Preview'],
+    ['glasses-ecommerce', 'phones', 'glasses-ecommerce-preview.png', 'Storefront UI Preview'],
+    ['reactivities', 'laptop', 'reactivities-preview.png', 'Event Feed Preview'],
+    ['study-hub', 'scorecard', 'studyhub-grading.png', 'Exam Grading Example'],
+  ];
+  assert.deepEqual(cards.map(card => card[1]), expected.map(row => row[0]));
+  for (const [i, [slug, kind, filename, label]] of expected.entries()) {
+    const link = cards[i][0].match(/<a [^>]+>[\s\S]*?<\/a>/)[0];
+    assert.ok(link.includes('href="/projects/' + slug + '"'));
+    assert.ok(link.includes('data-device="' + kind + '"'));
+    assert.ok(link.includes(label));
+    assert.match(link, /Read .*case study/);
+    assert.match(link, /<img [^>]*alt="[^"]+"[^>]*srcSet="[^"]+"/i);
+    assert.ok(link.includes(filename));
+    assert.doesNotMatch(link, /<canvas|<button|tabindex=/i);
+  }
+  assert.doesNotMatch(html, /<link [^>]*(?:\.glb|glasses-(?:product|lenses)\.webp)/i);
+});

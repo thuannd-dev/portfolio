@@ -31,11 +31,13 @@ export function ThemePreferences() {
     document.addEventListener('focusin', outside, true);
     breakpoint.addEventListener('change', close);
     window.addEventListener('pagehide', close);
+    window.addEventListener('popstate', close);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('focusin', outside, true);
       breakpoint.removeEventListener('change', close);
       window.removeEventListener('pagehide', close);
+      window.removeEventListener('popstate', close);
     };
   }, [open]);
 
@@ -57,7 +59,7 @@ export function ThemePreferences() {
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(value => !value)}
-        className="flex h-[40px] w-[30px] cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)] aria-expanded:text-[var(--accent-primary)]"
+        className="flex h-[40px] w-[30px] cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:text-[var(--accent-primary)] aria-expanded:text-[var(--accent-primary)] lg:border lg:border-[var(--border-strong)] lg:bg-[var(--bg-glass)] lg:backdrop-blur-md lg:hover:border-[var(--accent-primary)]"
       >
         <ChevronDown aria-hidden="true" size={16} className={open ? 'rotate-180' : undefined} />
       </button>
@@ -72,7 +74,7 @@ export function ThemePreferences() {
             {options.map(({ value, label, Icon }) => (
               <label
                 key={value}
-                className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium hover:bg-[var(--bg-surface-hover)] has-checked:bg-[var(--bg-surface)] has-focus-visible:outline-2 has-focus-visible:outline-[var(--accent-primary)]"
+                className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium hover:bg-[var(--bg-surface-hover)] has-checked:bg-[var(--bg-surface)] has-focus-visible:outline-2 has-focus-visible:outline-[var(--accent-primary)] forced-colors:has-focus-visible:outline-none"
               >
                 <Icon aria-hidden="true" size={16} className="shrink-0" />
                 <span className="min-w-0 flex-1">
@@ -88,9 +90,9 @@ export function ThemePreferences() {
                   name={id}
                   value={value}
                   checked={value === selected}
-                  aria-describedby={value === 'system' ? id + '-os' : undefined}
+                  aria-describedby={value === 'system' && systemTheme ? id + '-os' : undefined}
                   onChange={() => setTheme(value)}
-                  className="size-[16px] shrink-0 accent-[var(--accent-primary)]"
+                  className="size-[16px] shrink-0 accent-[var(--accent-primary)] focus-visible:outline-transparent"
                 />
               </label>
             ))}

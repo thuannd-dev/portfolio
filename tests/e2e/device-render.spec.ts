@@ -43,7 +43,8 @@ test('only GraphRAG loads on approach and draws a legible, upright chat without 
     if (/GL_INVALID|INVALID_VALUE|THREE.WebGLProgram/.test(msg.text())) errors.push(msg.text());
   });
   await page.goto('/', { waitUntil: 'networkidle' });
-  const stage = page.locator('[data-preview-state]');
+  await expect(page.locator('#projects [data-preview-state]')).toHaveCount(3);
+  const stage = page.locator('[data-project-slug="hybrid-graphrag-agent-platform"] [data-preview-state]');
   await expect(stage).toHaveCount(1);
   await expect(stage).toHaveAttribute('data-preview-state', 'poster');
   expect(models).toEqual([]);
@@ -69,13 +70,14 @@ test('only GraphRAG loads on approach and draws a legible, upright chat without 
   await expect(stage).toHaveAttribute('data-preview-state', 'poster');
   await page.goto('/projects', { waitUntil: 'networkidle' });
   await expect(stage).toHaveCount(0);
+  await expect(page.locator('[data-preview-state]')).toHaveCount(0);
   expect(models).toHaveLength(1);
   expect(errors).toEqual([]);
 });
 
 test('losing the laptop WebGL context restores the original image and pointer link', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' });
-  const stage = page.locator('[data-preview-state]');
+  const stage = page.locator('[data-project-slug="hybrid-graphrag-agent-platform"] [data-preview-state]');
   await stage.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await expect(stage).toHaveAttribute('data-preview-state', 'ready');
   await stage.locator('canvas').evaluate((c: HTMLCanvasElement) => {

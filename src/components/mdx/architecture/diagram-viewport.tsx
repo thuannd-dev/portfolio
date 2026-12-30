@@ -35,7 +35,12 @@ import { cn } from '@/lib/utils';
 import styles from './diagram-viewport.module.css';
 import type { ProjectDiagramConfig } from './diagram-configs';
 import { MAX_SCALE, MIN_SCALE } from './diagram-geometry';
-import { useDiagramCamera, useStageLayout, type DiagramCamera } from './use-diagram-camera';
+import {
+  recordNativeScroll,
+  useDiagramCamera,
+  useStageLayout,
+  type DiagramCamera,
+} from './use-diagram-camera';
 import {
   BoundaryFrame,
   DiagramDefs,
@@ -213,7 +218,9 @@ function InteractiveSvgStage({
       }}
       onBlurCapture={() => setKeyboardTarget(null)}
       onScroll={event => {
-        if (active && !canPan) surface.scrollLeft.current = event.currentTarget.scrollLeft;
+        if (active && !canPan) {
+          recordNativeScroll(surface, event.currentTarget);
+        }
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -565,7 +572,9 @@ export function DiagramViewport({ config, caption }: DiagramViewportProps) {
     setHoveredNodeId(null);
     openedFromView.current = viewIndex;
     const stage = inline.stageRef.current;
-    if (stage && inline.camera.scale <= 1) inline.scrollLeft.current = stage.scrollLeft;
+    if (stage && inline.camera.scale <= 1) {
+      recordNativeScroll(inline, stage);
+    }
     modal.setMode('diagram');
     modal.reset();
     setIsFullscreen(true);

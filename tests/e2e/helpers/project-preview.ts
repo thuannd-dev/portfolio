@@ -3,8 +3,8 @@ import { expect, type Page } from '@playwright/test';
 
 export const model = '**/models/portfolio/macbook-pro.glb';
 
-export function preview(page: Page) {
-  const stage = page.locator('#projects [data-preview-state]');
+export function preview(page: Page, slug = 'hybrid-graphrag-agent-platform') {
+  const stage = page.locator('#projects [data-project-slug="' + slug + '"] [data-preview-state]');
   return {
     stage,
     center: () => stage.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' })),
@@ -43,15 +43,15 @@ declare global {
 }
 
 // Observe real draws and keep references to contexts even after DOM removal.
-// This deliberately excludes the independent Hero canvas.
-export async function watchDevice(page: Page) {
-  await page.addInitScript(() => {
+// Observe the project under test independently of the Hero and adjacent cards.
+export async function watchDevice(page: Page, selector = '[data-project-slug="hybrid-graphrag-agent-platform"]') {
+  await page.addInitScript(scope => {
     const probe = window.previewProbe = { frames: 0, contexts: new Set<WebGL2RenderingContext>() };
     const original = WebGL2RenderingContext.prototype.drawElements;
     let previous = -1;
     WebGL2RenderingContext.prototype.drawElements = function (...args) {
       const canvas = this.canvas;
-      if (canvas instanceof HTMLCanvasElement && canvas.closest('[data-preview-state]')) {
+      if (canvas instanceof HTMLCanvasElement && canvas.closest(scope + ' [data-preview-state]')) {
         probe.contexts.add(this);
         const time = Number(document.timeline.currentTime);
         if (time !== previous) probe.frames++;
@@ -59,7 +59,7 @@ export async function watchDevice(page: Page) {
       }
       return original.apply(this, args);
     };
-  });
+  }, selector);
   return () => page.evaluate(() => {
     const { frames, contexts } = window.previewProbe;
     return { frames, total: contexts.size, alive: [...contexts].filter(gl => !gl.isContextLost()).length };

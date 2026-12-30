@@ -1,11 +1,12 @@
 import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import { loadLaptop } from './device-assets';
-import { lidAngle, tiltAxis } from './device-motion';
+import { loadLaptop, loadPhones } from './device-assets';
+import { clampElapsedSeconds, tiltAxis } from './device-motion';
 
 interface DeviceOptions {
   canvas: HTMLCanvasElement;
   host: HTMLElement;
   image: HTMLImageElement;
+  screens?: HTMLImageElement[];
   bytes: ArrayBuffer;
   signal: AbortSignal;
   opened: boolean;
@@ -16,19 +17,20 @@ interface DeviceOptions {
 // The caller owns the signal. Install teardown immediately after each
 // acquisition so even a partial renderer setup can be rolled back.
 export async function createDeviceScene({
-  canvas, host, image, bytes, signal, opened, onReady, onFailure,
+  canvas, host, image, screens, bytes, signal, opened, onReady, onFailure,
 }: DeviceOptions) {
   signal.throwIfAborted();
-  const laptop = await loadLaptop(bytes, image);
+  const device: Awaited<ReturnType<typeof loadPhones | typeof loadLaptop>> =
+    screens ? await loadPhones(bytes, screens) : await loadLaptop(bytes, image);
   if (signal.aborted) {
-    laptop.dispose();
+    device.dispose();
     return;
   }
   let raf = 0;
   let lastTime = 0;
   let active = false;
   let presented = false;
-  let openingTime = opened ? 1.25 : 0;
+  let openingTime = opened ? 2 : 0;
   let targetX = 0;
   let targetY = 0;
   const tiltX = tiltAxis();
@@ -42,7 +44,7 @@ export async function createDeviceScene({
 
   signal.addEventListener('abort', () => {
     stop();
-    laptop.dispose();
+    device.dispose();
   }, { once: true });
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!context) throw new Error('WebGL 2 unavailable');
@@ -66,14 +68,12 @@ export async function createDeviceScene({
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(36, 1, 0.1, 100);
-  camera.position.z = 11;
+  camera.position.z = screens ? 11.5 : 11;
   const key = new DirectionalLight(0xffffff, 1.1);
   key.position.set(0.5, 0, 0.866);
   const fill = new DirectionalLight(0xffffff, 0.8);
   fill.position.set(-6, 2, 2);
-  scene.add(laptop.scene, new AmbientLight(0xffffff, 1.2), key, fill);
-  const hinge = laptop.frame.rotation.x;
-  laptop.scene.position.y = -0.34;
+  scene.add(device.scene, new AmbientLight(0xffffff, 1.2), key, fill);
 
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
   const coarse = window.matchMedia('(pointer: coarse)');
@@ -90,24 +90,22 @@ export async function createDeviceScene({
   function draw(time: number) {
     raf = 0;
     if (!active || signal.aborted || !width || !height) return;
-    const elapsed = lastTime ? (time - lastTime) / 1000 : 0;
-    lastTime = time;
+    const elapsed = clampElapsedSeconds(time, lastTime);
+    lastTime = lastTime ? Math.max(lastTime, time) : time;
     openingTime += elapsed;
-    const angle = lidAngle(openingTime);
     const x = tiltX(targetX, elapsed);
     const y = tiltY(targetY, elapsed);
-    laptop.frame.rotation.x = hinge + angle;
-    laptop.scene.rotation.set(0.05 + x, -0.065 + y, 0);
+    const moving = device.pose(openingTime, x, y);
     try {
       if (needsSize) {
         camera.aspect = width / height;
-        camera.zoom = Math.min(2.1, camera.aspect * 1.29);
+        camera.zoom = screens ? Math.min(1.43, camera.aspect * 1.35) : Math.min(2.1, camera.aspect * 1.29);
         camera.updateProjectionMatrix();
         renderer.setDrawingBufferSize(width, height, Math.min(window.devicePixelRatio, coarse.matches ? 1.25 : 1.5));
         needsSize = false;
       }
-      if (needsTexture) {
-        laptop.updateScreen();
+      if (needsTexture && 'updateScreen' in device) {
+        device.updateScreen();
         needsTexture = false;
       }
       renderer.render(scene, camera);
@@ -121,7 +119,7 @@ export async function createDeviceScene({
       presented = true;
       onReady();
     }
-    if (angle || x !== targetX || y !== targetY) schedule();
+    if (moving || x !== targetX || y !== targetY) schedule();
     else lastTime = 0;
   }
 
@@ -144,7 +142,7 @@ export async function createDeviceScene({
   window.addEventListener('scroll', invalidateBounds, { signal, passive: true, capture: true });
   coarse.addEventListener('change', resize, { signal });
 
-  image.addEventListener('load', () => {
+  if (!screens) image.addEventListener('load', () => {
     needsTexture = true;
     schedule();
   }, { signal });

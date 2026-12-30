@@ -1,14 +1,19 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { profile } from '../../src/data/profile';
 
 test.use({ viewport: { width: 1366, height: 840 }, reducedMotion: 'reduce' });
 
+async function openSidebar(page: Page, path: string) {
+  await page.goto(path, { waitUntil: 'networkidle' });
+  await expect(page.locator('aside[data-sidebar-ready="true"]')).toHaveCount(1);
+}
+
 for (const start of ['/', '/contact']) {
   test('keyboard section links from ' + start, async ({ page }) => {
     const nav = page.getByRole('navigation', { name: 'Site sections' });
     for (const id of ['projects', 'experience', 'skills', 'about']) {
-      await page.goto(start, { waitUntil: 'networkidle' });
+      await openSidebar(page, start);
       const link = nav.locator('a[href="/#' + id + '"]');
       const heading = page.locator('#' + id + '-heading');
       await link.focus();
@@ -38,7 +43,7 @@ for (const start of ['/', '/contact']) {
 }
 
 test('pointer activation leaves section focus alone and footer exposes its group', async ({ page }) => {
-  await page.goto('/contact', { waitUntil: 'networkidle' });
+  await openSidebar(page, '/contact');
   const group = page.getByRole('contentinfo').getByRole('group', { name: 'Social profiles' });
   await expect(group).toBeVisible();
   await expect(group.getByRole('link')).toHaveCount(profile.socials.length);
@@ -55,7 +60,7 @@ test('pointer activation leaves section focus alone and footer exposes its group
 });
 
 test('new focus wins while a section request is pending', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await openSidebar(page, '/');
   const projects = page.locator('aside nav a[href="/#projects"]');
   const experience = page.locator('aside nav a[href="/#experience"]');
   await projects.focus();
@@ -74,7 +79,7 @@ test('new focus wins while a section request is pending', async ({ page }) => {
 });
 
 test('Shift+Tab from Projects returns to the preceding link', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await openSidebar(page, '/');
   await page.locator('aside nav a[href="/#projects"]').press('Enter');
   await expect(page.locator('#projects-heading')).toBeFocused();
   await page.keyboard.press('Shift+Tab');
@@ -82,7 +87,7 @@ test('Shift+Tab from Projects returns to the preceding link', async ({ page }) =
 });
 
 test('Ctrl+Enter opens a new page without moving the original focus', async ({ page, context }) => {
-  await page.goto('/contact', { waitUntil: 'networkidle' });
+  await openSidebar(page, '/contact');
   const projects = page.locator('aside nav a[href="/#projects"]');
   await projects.focus();
   const opened = context.waitForEvent('page');
@@ -119,7 +124,7 @@ test('Tab cancels deferred focus during navigation from Contact', async ({ page 
 });
 
 test('a blocked heading focus leaves no keyboard style behind', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await openSidebar(page, '/');
   const heading = page.locator('#projects-heading');
   const original = await heading.getAttribute('class');
   await heading.evaluate(el => el.setAttribute('inert', ''));
@@ -137,7 +142,7 @@ test.describe('normal motion', () => {
   test.use({ reducedMotion: 'no-preference' });
   test('keyboard and pointer settle at the same section offset', async ({ page }) => {
     for (const method of ['Enter', 'click']) {
-      await page.goto('/contact', { waitUntil: 'networkidle' });
+      await openSidebar(page, '/contact');
       const link = page.locator('aside nav a[href="/#projects"]');
       if (method === 'Enter') await link.press('Enter');
       else await link.click();

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTheme } from 'next-themes';
 import * as THREE from 'three';
+import { resolveEffectivePalette } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 const VERTEX_SHADER = /* glsl */ `
@@ -161,16 +162,17 @@ export function HeroSphereCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const materialRef = useRef<THREE.ShaderMaterial | null>(null);
   const renderOnceRef = useRef<(() => void) | null>(null);
-  const { resolvedTheme } = useTheme();
+  const { resolvedTheme, systemTheme } = useTheme();
+  const effective = resolveEffectivePalette(resolvedTheme, systemTheme);
   const [webglReady, setWebglReady] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
 
   // Update shader palette smoothly when Dark / Light theme toggles (including under reduced motion)
   useEffect(() => {
     const mat = materialRef.current;
-    if (!mat || !resolvedTheme) return;
+    if (!mat || (!resolvedTheme && !systemTheme)) return;
 
-    const palette = spherePalette(resolvedTheme === 'light');
+    const palette = spherePalette(effective === 'light');
     mat.uniforms.uColorBase.value.set(palette.base);
     mat.uniforms.uColorMid.value.set(palette.mid);
     mat.uniforms.uColorMint.value.set(palette.mint);
@@ -179,7 +181,7 @@ export function HeroSphereCanvas() {
 
     // Force an immediate single-frame redraw so reduced-motion static frames reflect theme changes
     renderOnceRef.current?.();
-  }, [resolvedTheme]);
+  }, [effective, resolvedTheme, systemTheme]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -358,7 +360,7 @@ export function HeroSphereCanvas() {
     };
   }, []);
 
-  const isLight = resolvedTheme !== 'dark';
+  const isLight = effective === 'light';
   const showFallback = webglFailed || !webglReady;
 
   return (

@@ -13,9 +13,19 @@ import {
 } from '../src/lib/frontmatter-schema.ts';
 import { PROJECT_DISCIPLINES } from '../src/lib/project-disciplines.ts';
 import { previewFor } from '../src/data/project-previews.ts';
-import { approach, lidAngle } from '../src/components/three/devices/device-motion.ts';
-import { tiltAxis } from '../src/components/three/devices/device-motion.ts';
+import { approach, clampElapsedSeconds, lidAngle } from '../src/components/three/devices/device-motion.ts';
+import { phoneOffset, tiltAxis } from '../src/components/three/devices/device-motion.ts';
 import { createModelCache, createPreviewPool } from '../src/components/three/devices/device-resources.ts';
+import {
+  inspectStoredTheme,
+  isEffectivePalette,
+  isValidThemeChoice,
+  removeInvalidThemeClass,
+  resolveEffectivePalette,
+  sanitizeBootstrappedThemeAttr,
+  sanitizeStoredTheme,
+  sanitizeThemeBootstrap,
+} from '../src/lib/theme.ts';
 
 const ROOT = process.cwd();
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -388,7 +398,14 @@ describe('CSP reporting boundaries', () => {
 describe('GraphRAG preview', () => {
   it('opts in by slug, leaving all other posters and unknown projects alone', () => {
     assert.equal(previewFor('hybrid-graphrag-agent-platform').kind, 'laptop');
-    for (const slug of ['glasses-ecommerce', 'reactivities', 'study-hub', 'unknown']) {
+    assert.deepEqual(previewFor('glasses-ecommerce'), {
+      kind: 'phones',
+      model: '/models/portfolio/iphone-11.glb',
+      screens: ['/images/devices/glasses-product.webp', '/images/devices/glasses-lenses.webp'],
+    });
+    assert.deepEqual(previewFor('reactivities'), { kind: 'laptop', model: '/models/portfolio/macbook-pro.glb' });
+    assert.deepEqual(previewFor('study-hub'), { kind: 'scorecard' });
+    for (const slug of ['glasses', 'reactivities-2', 'studyhub', 'unknown', 'constructor']) {
       assert.deepEqual(previewFor(slug), { kind: 'static' });
     }
   });
@@ -478,6 +495,152 @@ describe('GraphRAG preview', () => {
     assert.equal(request.mock.callCount(), 3);
   });
 
+  it('deduplicates concurrent fetches per URL with isolated buffers while separating distinct URLs', async t => {
+    const cache = createModelCache();
+    const gates = new Map();
+    const request = t.mock.method(globalThis, 'fetch', async (url) => {
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      gates.set(url, release);
+      await gate;
+      return new Response(url === 'a' ? Uint8Array.of(10, 20, 30) : Uint8Array.of(77, 88));
+    });
+    const s1 = new AbortController().signal;
+    const s2 = new AbortController().signal;
+    const s3 = new AbortController().signal;
+    const p1 = cache.read('a', s1);
+    const p2 = cache.read('a', s2);
+    const p3 = cache.read('b', s3);
+    assert.equal(request.mock.callCount(), 2);
+    gates.get('a')();
+    gates.get('b')();
+    const [b1, b2, b3] = await Promise.all([p1, p2, p3]);
+    new Uint8Array(b1)[0] = 255;
+    assert.deepEqual(new Uint8Array(b2), Uint8Array.of(10, 20, 30));
+    assert.deepEqual(new Uint8Array(b3), Uint8Array.of(77, 88));
+    // Unvalidated concurrent reads still must not auto-populate the model cache.
+    const next = cache.read('a', s1);
+    assert.equal(request.mock.callCount(), 3);
+    gates.get('a')();
+    await next;
+  });
+
+  it('handles partial and full caller aborts in both orders without breaking subsequent fetches', async t => {
+    const cache = createModelCache();
+    const calls = [];
+    const request = t.mock.method(globalThis, 'fetch', async (_url, init) => {
+      const entry = { signal: init.signal, release: null };
+      const gate = new Promise((resolve, reject) => {
+        entry.release = resolve;
+        init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })), { once: true });
+      });
+      calls.push(entry);
+      await gate;
+      return new Response(Uint8Array.of(1, 2, 3));
+    });
+
+    // Case 1: first caller aborts, second caller still succeeds on the same fetch.
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const p1 = cache.read('a', c1.signal);
+    const p2 = cache.read('a', c2.signal);
+    assert.equal(calls.length, 1);
+    c1.abort();
+    await assert.rejects(p1, { name: 'AbortError' });
+    assert.equal(calls[0].signal.aborted, false);
+    calls[0].release();
+    assert.deepEqual(new Uint8Array(await p2), Uint8Array.of(1, 2, 3));
+
+    // Case 2: both callers abort in order and reverse order, aborting underlying fetch.
+    for (const reverse of [false, true]) {
+      const first = new AbortController();
+      const second = new AbortController();
+      const r1 = cache.read('a', first.signal);
+      const r2 = cache.read('a', second.signal);
+      const underlying = calls.at(-1);
+      if (reverse) {
+        second.abort();
+        await assert.rejects(r2, { name: 'AbortError' });
+        assert.equal(underlying.signal.aborted, false);
+        first.abort();
+        await assert.rejects(r1, { name: 'AbortError' });
+      } else {
+        first.abort();
+        await assert.rejects(r1, { name: 'AbortError' });
+        assert.equal(underlying.signal.aborted, false);
+        second.abort();
+        await assert.rejects(r2, { name: 'AbortError' });
+      }
+      assert.equal(underlying.signal.aborted, true);
+    }
+
+    // Case 3: late completion of an abandoned fetch must not evict a newer pending fetch for the same URL.
+    let staleResolve;
+    let markStaleBodyRead;
+    const staleBodyRead = new Promise(resolve => { markStaleBodyRead = resolve; });
+    request.mock.mockImplementationOnce(() => new Promise(resolve => {
+      staleResolve = () => {
+        const res = new Response(Uint8Array.of(9));
+        const readBuffer = res.arrayBuffer.bind(res);
+        res.arrayBuffer = async () => {
+          const buf = await readBuffer();
+          markStaleBodyRead();
+          return buf;
+        };
+        resolve(res);
+      };
+    }));
+    const staleCtrl = new AbortController();
+    const staleRead = cache.read('late', staleCtrl.signal);
+    staleCtrl.abort();
+    await assert.rejects(staleRead, { name: 'AbortError' });
+
+    const freshRead = cache.read('late', new AbortController().signal);
+    const freshCall = calls.at(-1);
+    staleResolve();
+    await staleBodyRead;
+    await new Promise(resolve => setImmediate(resolve));
+    const joinedRead = cache.read('late', new AbortController().signal);
+    assert.equal(calls.at(-1), freshCall);
+    freshCall.release();
+    assert.deepEqual(new Uint8Array(await freshRead), Uint8Array.of(1, 2, 3));
+    assert.deepEqual(new Uint8Array(await joinedRead), Uint8Array.of(1, 2, 3));
+  });
+
+  it('rejects concurrent 404 waiters cleanly with zero unhandledRejection and allows clean retry', async t => {
+    const unhandled = [];
+    const onUnhandled = reason => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const cache = createModelCache();
+      let releaseFail;
+      const failGate = new Promise(resolve => { releaseFail = resolve; });
+      const request = t.mock.method(globalThis, 'fetch', async () => new Response(Uint8Array.of(5, 6)));
+      request.mock.mockImplementationOnce(async () => {
+        await failGate;
+        return new Response(null, { status: 404 });
+      });
+
+      const s1 = new AbortController().signal;
+      const s2 = new AbortController().signal;
+      const p1 = cache.read('missing', s1);
+      const p2 = cache.read('missing', s2);
+      assert.equal(request.mock.callCount(), 1);
+      releaseFail();
+      await assert.rejects(p1, /Model unavailable/);
+      await assert.rejects(p2, /Model unavailable/);
+
+      await new Promise(resolve => setTimeout(resolve, 20));
+      assert.deepEqual(unhandled, []);
+
+      const recovered = await cache.read('missing', s1);
+      assert.equal(request.mock.callCount(), 2);
+      assert.deepEqual(new Uint8Array(recovered), Uint8Array.of(5, 6));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
   it('preserves tilt across frame rates and comes to an exact stop after pointer leave', () => {
     const sample = (fps) => {
       const step = tiltAxis();
@@ -488,5 +651,221 @@ describe('GraphRAG preview', () => {
       return position;
     };
     assert.ok(Math.abs(sample(30) - sample(120)) < 1e-10);
+  });
+});
+
+describe('Glasses and Study-Hub assets', () => {
+  it('ships a self-contained phone with the expected portrait screen geometry', async () => {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const bytes = fs.readFileSync(path.join(PUBLIC_DIR, previewFor('glasses-ecommerce').model));
+    assert.equal(bytes.toString('ascii', 0, 4), 'glTF');
+    assert.equal(bytes.readUInt32LE(4), 2);
+    assert.equal(bytes.readUInt32LE(8), bytes.length);
+    assert.equal(bytes.toString('ascii', 16, 20), 'JSON');
+    const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+    assert.ok(!doc.extensionsUsed?.includes('KHR_draco_mesh_compression'));
+    assert.ok(doc.buffers.every(buffer => !buffer.uri));
+    assert.ok(!doc.images?.length);
+    const { scene } = await new GLTFLoader().parseAsync(
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ''
+    );
+    assert.equal(scene.getObjectByName('Frame').isMesh, true);
+    const mesh = scene.getObjectByName('Screen');
+    assert.equal(mesh.parent, scene);
+    const { geometry } = mesh;
+    assert.equal(geometry.attributes.uv.count, geometry.attributes.position.count);
+    assert.equal(geometry.attributes.normal.count, geometry.attributes.position.count);
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox;
+    assert.ok(Math.abs((max.z - min.z) / (max.y - min.y) - 390 / 844) < 0.002);
+  });
+
+  it('keeps both approved screen captures at native dimensions in the correct order', async () => {
+    const { default: sharp } = await import('sharp');
+    const { createHash } = await import('node:crypto');
+    const expected = [
+      '84a359a911dc22b285fe922b10a6377aa5cff88ff19cc42487babe2c5846a27a',
+      '41f4a4443119dc7972cef8df8c1f9d714c25834267287c0520762ec3d50eff9b',
+    ];
+    for (const [i, url] of previewFor('glasses-ecommerce').screens.entries()) {
+      const file = fs.readFileSync(path.join(PUBLIC_DIR, url));
+      assert.equal(createHash('sha256').update(file).digest('hex'), expected[i]);
+      const { width, height, format } = await sharp(file).metadata();
+      assert.deepEqual([width, height, format], [780, 1688, 'webp']);
+    }
+    const score = await sharp(path.join(PUBLIC_DIR, 'images/studyhub-grading.png')).metadata();
+    assert.deepEqual([score.width, score.height, score.format], [1200, 630, 'png']);
+  });
+
+  it('delays the second phone, moves upwards monotonically and comes to rest', () => {
+    assert.equal(phoneOffset(-0.3), -1);
+    assert.equal(phoneOffset(0), -1);
+    assert.ok(phoneOffset(0.3) > phoneOffset(0));
+    for (let frame = 1; frame <= 198; frame++) {
+      const y = phoneOffset(frame / 120);
+      assert.ok(y <= 0 && y > phoneOffset((frame - 1) / 120));
+    }
+    assert.equal(phoneOffset(1.65), 0);
+    assert.equal(phoneOffset(60), 0);
+  });
+
+  it('clamps non-positive frame timestamps and keeps motion stable after long background pauses', () => {
+    assert.equal(clampElapsedSeconds(100, 0), 0);
+    assert.equal(clampElapsedSeconds(100, 100), 0);
+    assert.equal(clampElapsedSeconds(80, 100), 0);
+    assert.equal(clampElapsedSeconds(116, 100), 0.016);
+    const resumed = clampElapsedSeconds(5100, 100);
+    assert.equal(resumed, 5);
+    const step = tiltAxis();
+    const settled = step(0.08, resumed);
+    assert.equal(Number.isFinite(settled), true);
+    assert.equal(settled, 0.08);
+    assert.equal(lidAngle(resumed), 0);
+  });
+});
+
+describe('Theme choice validation and palette resolution', () => {
+  it('validates stored theme values and resolves effective palette safely for corrupted states', () => {
+    for (const valid of ['system', 'light', 'dark']) {
+      assert.equal(isValidThemeChoice(valid), true);
+    }
+    for (const invalid of ['sepia', 'auto', 'foo bar', '', null, undefined]) {
+      assert.equal(isValidThemeChoice(invalid), false);
+    }
+    assert.equal(resolveEffectivePalette('dark', 'light'), 'dark');
+    assert.equal(resolveEffectivePalette('light', 'dark'), 'light');
+    assert.equal(resolveEffectivePalette('sepia', 'dark'), 'dark');
+    assert.equal(resolveEffectivePalette('sepia', 'light'), 'light');
+    assert.equal(resolveEffectivePalette('auto', 'dark'), 'dark');
+    assert.equal(resolveEffectivePalette('foo bar', 'dark'), 'dark');
+    assert.equal(resolveEffectivePalette('', 'dark'), 'dark');
+    assert.equal(resolveEffectivePalette(undefined, 'dark'), 'dark');
+    assert.equal(resolveEffectivePalette(undefined, 'light'), 'light');
+    assert.equal(resolveEffectivePalette(undefined, undefined), 'light');
+  });
+
+  it('sanitizes invalid storage values and removes only the exact single-token corrupted html class', () => {
+    const classes = new Set(['hidden', 'custom-ext']);
+    const store = new Map([['theme', 'hidden']]);
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+    globalThis.document = {
+      documentElement: {
+        classList: {
+          contains: (c) => classes.has(c),
+          remove: (c) => {
+            if (!c || /\s/.test(c)) throw new Error('InvalidCharacterError');
+            classes.delete(c);
+          },
+        },
+      },
+    };
+    globalThis.window = {
+      localStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        removeItem: (k) => { store.delete(k); },
+      },
+    };
+    try {
+      assert.deepEqual(inspectStoredTheme(), { kind: 'invalid', raw: 'hidden' });
+      assert.equal(sanitizeStoredTheme(), true);
+      assert.equal(store.has('theme'), false);
+      assert.equal(classes.has('hidden'), false);
+      assert.equal(classes.has('custom-ext'), true);
+      assert.deepEqual(inspectStoredTheme(), { kind: 'missing' });
+
+      // Never remove valid theme tokens or throw on whitespace tokens.
+      classes.add('dark');
+      assert.equal(removeInvalidThemeClass('dark'), false);
+      assert.equal(classes.has('dark'), true);
+      assert.equal(removeInvalidThemeClass('foo bar'), false);
+      assert.equal(removeInvalidThemeClass(''), false);
+
+      // Valid stored value stays untouched.
+      store.set('theme', 'light');
+      assert.deepEqual(inspectStoredTheme(), { kind: 'valid', value: 'light' });
+      assert.equal(sanitizeStoredTheme(), false);
+
+      // Blocked storage reports 'blocked' and fails silently on sanitize.
+      globalThis.window = {
+        localStorage: {
+          getItem: () => { throw new Error('SecurityError'); },
+          removeItem: () => { throw new Error('SecurityError'); },
+        },
+      };
+      assert.deepEqual(inspectStoredTheme(), { kind: 'blocked' });
+      assert.equal(sanitizeStoredTheme(), false);
+    } finally {
+      if (prevWindow === undefined) delete globalThis.window;
+      else globalThis.window = prevWindow;
+      if (prevDocument === undefined) delete globalThis.document;
+      else globalThis.document = prevDocument;
+    }
+  });
+
+  it('cleans invalid bootstrapped data-theme class even when localStorage already holds a valid theme', () => {
+    assert.equal(isEffectivePalette('light'), true);
+    assert.equal(isEffectivePalette('dark'), true);
+    assert.equal(isEffectivePalette('system'), false);
+    assert.equal(isEffectivePalette('hidden'), false);
+
+    const classes = new Set(['hidden', 'custom-ext']);
+    const attrs = new Map([['data-theme', 'hidden']]);
+    const store = new Map([['theme', 'light']]);
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+    globalThis.document = {
+      documentElement: {
+        classList: {
+          contains: (c) => classes.has(c),
+          remove: (c) => {
+            if (!c || /\s/.test(c)) throw new Error('InvalidCharacterError');
+            classes.delete(c);
+          },
+        },
+        getAttribute: (name) => (attrs.has(name) ? attrs.get(name) : null),
+        removeAttribute: (name) => { attrs.delete(name); },
+      },
+    };
+    globalThis.window = {
+      localStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        removeItem: (k) => { store.delete(k); },
+      },
+    };
+    try {
+      // Storage is already valid ('light'), yet bootstrap attribute still carries 'hidden'.
+      assert.equal(sanitizeStoredTheme(), false);
+      assert.equal(sanitizeBootstrappedThemeAttr(), true);
+      assert.equal(classes.has('hidden'), false);
+      assert.equal(classes.has('custom-ext'), true);
+      assert.equal(attrs.has('data-theme'), false);
+      assert.equal(store.get('theme'), 'light');
+
+      // Valid palette attribute is never stripped.
+      classes.add('light');
+      attrs.set('data-theme', 'light');
+      assert.equal(sanitizeThemeBootstrap(), false);
+      assert.equal(classes.has('light'), true);
+      assert.equal(attrs.get('data-theme'), 'light');
+
+      // Combined bootstrap helper cleans both attr and storage when both are corrupted.
+      classes.add('invisible');
+      attrs.set('data-theme', 'invisible');
+      store.set('theme', 'sepia');
+      classes.add('sepia');
+      assert.equal(sanitizeThemeBootstrap(), true);
+      assert.equal(classes.has('invisible'), false);
+      assert.equal(classes.has('sepia'), false);
+      assert.equal(classes.has('custom-ext'), true);
+      assert.equal(classes.has('light'), true);
+      assert.equal(attrs.has('data-theme'), false);
+      assert.equal(store.has('theme'), false);
+    } finally {
+      if (prevWindow === undefined) delete globalThis.window;
+      else globalThis.window = prevWindow;
+      if (prevDocument === undefined) delete globalThis.document;
+      else globalThis.document = prevDocument;
+    }
   });
 });

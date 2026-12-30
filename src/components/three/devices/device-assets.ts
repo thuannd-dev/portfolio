@@ -1,8 +1,9 @@
 import {
-  CanvasTexture, Mesh, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace,
+  CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace,
   type Material, type Object3D, type BufferGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { lidAngle, phoneOffset } from './device-motion';
 
 function releaseMeshes(root: Object3D) {
   const materials = new Set<Material>();
@@ -69,10 +70,84 @@ export async function loadLaptop(bytes: ArrayBuffer, image: HTMLImageElement) {
   };
   updateScreen();
 
+  const hinge = frame.rotation.x;
+  scene.position.y = -0.34;
   return {
-    scene, frame, updateScreen,
+    scene, updateScreen,
+    pose(seconds: number, x: number, y: number) {
+      const angle = lidAngle(seconds);
+      frame.rotation.x = hinge + angle;
+      scene.rotation.set(0.05 + x, -0.065 + y, 0);
+      return angle !== 0;
+    },
     dispose() {
       texture.dispose();
+      releaseMeshes(scene);
+    },
+  };
+}
+
+function phonePanel(image: HTMLImageElement) {
+  // Keep the entire header below the physical notch, including the wordmark.
+  const panel = document.createElement('canvas');
+  panel.width = 824;
+  panel.height = 1780;
+  const ctx = panel.getContext('2d');
+  if (!ctx) throw new Error('Phone texture unavailable');
+  ctx.fillStyle = '#0d0d0e';
+  ctx.fillRect(0, 0, panel.width, panel.height);
+  ctx.drawImage(image, 22, 70);
+  return panel;
+}
+
+export async function loadPhones(bytes: ArrayBuffer, images: HTMLImageElement[]) {
+  if (images.length !== 2 || images.some(image => image.naturalWidth !== 780 || image.naturalHeight !== 1688)) {
+    throw new Error('Both mobile screenshots are required');
+  }
+  const panels = images.map(phonePanel);
+  const { scene: product } = await new GLTFLoader().parseAsync(bytes, '');
+  const screen = product.getObjectByName('Screen');
+  const frame = product.getObjectByName('Frame');
+  if (!(screen instanceof Mesh) || !screen.geometry.hasAttribute('uv') ||
+      !(frame instanceof Mesh) || !(frame.material instanceof MeshStandardMaterial)) {
+    releaseMeshes(product);
+    throw new Error('Missing phone frame or screen');
+  }
+  frame.material.color.set(0x2d3139);
+  frame.material.metalness = 0.28;
+  frame.material.roughness = 0.46;
+  // Clone before assigning screens. Geometry and the shell are shared within
+  // this pair only. Each display owns a separate unlit sRGB texture.
+  const lenses = product.clone(true);
+  const originalDisplay = screen.material;
+  const scene = new Group();
+  scene.add(product, lenses);
+  const textures = panels.map((panel, index) => {
+    const texture = new CanvasTexture(panel);
+    texture.flipY = false;
+    texture.colorSpace = SRGBColorSpace;
+    const display = (index === 0 ? product : lenses).getObjectByName('Screen') as Mesh;
+    display.material = new MeshBasicMaterial({ map: texture, toneMapped: false });
+    return texture;
+  });
+  originalDisplay.dispose();
+  // Separate the silhouettes so neither screen covers the other.
+  product.rotation.set(-0.035, 0.17, 0.073);
+  lenses.rotation.set(-0.025, -0.14, -0.059);
+  return {
+    scene,
+    pose(seconds: number, x: number, y: number) {
+      const first = phoneOffset(seconds);
+      const second = phoneOffset(seconds - 0.3);
+      // Leave room for both devices in the frustum during the entrance.
+      scene.scale.setScalar(1 + 0.32 * second);
+      product.position.set(-1.27, 0.24 + first, 0);
+      lenses.position.set(1.22, -0.21 + second, 0.3);
+      scene.rotation.set(x, y, 0);
+      return second !== 0;
+    },
+    dispose() {
+      textures.forEach(texture => texture.dispose());
       releaseMeshes(scene);
     },
   };

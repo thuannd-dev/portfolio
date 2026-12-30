@@ -1,15 +1,74 @@
-// Keep only validated model bytes. Each pending request belongs to its own
-// generation, so cancelling one preview never aborts a neighbour's fetch.
+interface InFlight {
+  promise: Promise<ArrayBuffer>;
+  controller: AbortController;
+  waiters: number;
+}
+
+function abortError(signal: AbortSignal) {
+  if (signal.reason instanceof Error) return signal.reason;
+  const err = new Error('The operation was aborted.');
+  err.name = 'AbortError';
+  return err;
+}
+
+// Keep at most two validated models (FIFO eviction by remember() order; read()
+// does not reorder entries). Deduplicate concurrent in-flight fetches per URL
+// without caching unvalidated responses before remember() is called.
 export function createModelCache() {
   const models = new Map<string, ArrayBuffer>();
+  const pending = new Map<string, InFlight>();
+
   return {
     async read(url: string, signal: AbortSignal) {
       signal.throwIfAborted();
       const cached = models.get(url);
       if (cached) return cached.slice(0);
-      const response = await fetch(url, { signal });
-      if (!response.ok) throw new Error('Model unavailable');
-      return response.arrayBuffer();
+
+      let entry = pending.get(url);
+      if (!entry) {
+        const controller = new AbortController();
+        const promise = fetch(url, { signal: controller.signal }).then(response => {
+          if (!response.ok) throw new Error('Model unavailable');
+          return response.arrayBuffer();
+        });
+        entry = { promise, controller, waiters: 0 };
+        pending.set(url, entry);
+        const current = entry;
+        const cleanup = () => {
+          if (pending.get(url) === current) pending.delete(url);
+        };
+        // Handle both fulfillment and rejection so an aborted or failed shared
+        // fetch never triggers an unhandledRejection in Node or the browser.
+        void promise.then(cleanup, cleanup);
+      }
+
+      entry.waiters += 1;
+      const current = entry;
+      return new Promise<ArrayBuffer>((resolve, reject) => {
+        const onAbort = () => {
+          current.waiters -= 1;
+          if (current.waiters === 0) {
+            if (pending.get(url) === current) pending.delete(url);
+            current.controller.abort();
+          }
+          reject(abortError(signal));
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+        current.promise.then(
+          bytes => {
+            signal.removeEventListener('abort', onAbort);
+            if (signal.aborted) return;
+            current.waiters -= 1;
+            resolve(bytes.slice(0));
+          },
+          error => {
+            signal.removeEventListener('abort', onAbort);
+            if (signal.aborted) return;
+            current.waiters -= 1;
+            reject(error);
+          }
+        );
+      });
     },
     remember(url: string, bytes: ArrayBuffer) {
       models.delete(url);

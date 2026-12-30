@@ -42,6 +42,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
       <div className="space-y-10 md:space-y-24">
         {projects.map((project, idx) => {
           const isAlternate = idx % 2 === 1;
+          const preview = previewFor(project.slug);
           const indexText = `0${idx + 1}`;
 
           return (
@@ -62,14 +63,15 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
                   className="block rounded-[var(--radius-lg)]"
                 >
                   <span className="sr-only">Read {project.title} case study — </span>
-                  <ProjectPreview config={previewFor(project.slug)} label={project.previewLabel}>
+                  <ProjectPreview config={preview} label={project.previewLabel}>
                     <div className="relative aspect-video w-full overflow-hidden">
                       <Image
                         src={project.coverImage}
                         alt={project.coverAlt}
                         fill
                         sizes="(max-width: 1024px) 100vw, 58vw"
-                        className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                        className={preview.kind === 'scorecard' ? 'object-contain' :
+                          'object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]'}
                       />
                     </div>
                   </ProjectPreview>

@@ -41,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
 export function VerticalSidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarReady, setSidebarReady] = useState(false);
   const prefersReducedMotion = useMotionPreference();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -111,7 +112,10 @@ export function VerticalSidebar() {
     else pendingSectionIdRef.current = sectionId;
   }
 
-  useEffect(() => () => keyboardRequest.current?.abort(), []);
+  useEffect(() => {
+    setSidebarReady(true);
+    return () => keyboardRequest.current?.abort();
+  }, []);
 
   const closeDrawer = useCallback(() => {
     setMobileOpen(false);
@@ -186,6 +190,7 @@ export function VerticalSidebar() {
       {/* Desktop Fixed Vertical Rail */}
       <aside
         aria-label="Primary navigation"
+        data-sidebar-ready={sidebarReady ? 'true' : undefined}
         className="fixed inset-y-0 left-0 z-40 hidden h-dvh w-[var(--sidebar-width)] flex-col items-center justify-between gap-[min(0.375rem,6px)] overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-glass)] py-[min(0.5rem,8px)] backdrop-blur-md [@media(min-height:840px)]:gap-5 [@media(min-height:840px)]:py-6 lg:flex"
       >
         <Link

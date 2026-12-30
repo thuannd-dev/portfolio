@@ -10,6 +10,21 @@ export function lidAngle(seconds: number) {
   return remaining * Math.PI / 2;
 }
 
+// Unit mass, stiffness 60 and damping 20. Delay the lens picker by 300ms.
+const phoneSlow = 10 - Math.sqrt(40);
+const phoneFast = 10 + Math.sqrt(40);
+export function phoneOffset(seconds: number) {
+  if (seconds <= 0) return -1;
+  if (seconds >= 1.65) return 0;
+  return (phoneSlow * Math.exp(-phoneFast * seconds) - phoneFast * Math.exp(-phoneSlow * seconds)) /
+    (phoneFast - phoneSlow);
+}
+
+export function clampElapsedSeconds(time: number, lastTime: number) {
+  if (!lastTime || time <= lastTime) return 0;
+  return (time - lastTime) / 1000;
+}
+
 export function approach(value: number, target: number, elapsed: number) {
   const difference = (value - target) * Math.exp(-elapsed * 10);
   return Math.abs(difference) < 0.0002 ? target : target + difference;
