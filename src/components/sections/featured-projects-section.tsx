@@ -16,7 +16,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
     <section
       id="projects"
       aria-labelledby="projects-heading"
-      className="mx-auto max-w-[var(--container-max)] scroll-mt-20 px-6 py-10 md:px-12 md:py-24"
+      className="mx-auto max-w-[var(--container-max)] scroll-mt-20 overflow-x-clip px-6 py-10 md:px-12 md:py-24"
     >
       <div className="mb-8 flex flex-col justify-between gap-4 @min-[40rem]/page:flex-row @min-[40rem]/page:items-end md:mb-14">
         <div className="min-w-0 space-y-3">
@@ -39,7 +39,7 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
         </Link>
       </div>
 
-      <div className="space-y-10 md:space-y-24">
+      <div className="space-y-10 motion-safe:space-y-12 md:space-y-24 motion-safe:lg:space-y-32">
         {projects.map((project, idx) => {
           const isAlternate = idx % 2 === 1;
           const preview = previewFor(project.slug);
@@ -49,27 +49,36 @@ export function FeaturedProjectsSection({ projects }: FeaturedProjectsSectionPro
             <article
               key={project.slug}
               data-project-slug={project.slug}
-              className="grid grid-cols-1 items-center gap-6 @min-[64rem]/page:grid-cols-12 @min-[64rem]/page:gap-12"
+              className="grid grid-cols-1 items-center gap-6 motion-safe:lg:min-h-[540px] motion-safe:xl:min-h-[600px] @min-[64rem]/page:grid-cols-12 @min-[64rem]/page:gap-12"
             >
               {/* Keep the preview link and responsive image in the server HTML. */}
               <div
                 className={cn(
-                  '@min-[64rem]/page:col-span-7',
+                  '@container/preview-slot @min-[64rem]/page:col-span-7',
                   isAlternate ? '@min-[64rem]/page:order-1' : '@min-[64rem]/page:order-2'
                 )}
               >
                 <Link
                   href={`/projects/${project.slug}`}
-                  className="block rounded-[var(--radius-lg)]"
+                  className="block rounded-[var(--radius-lg)] focus-visible:outline-offset-2"
                 >
                   <span className="sr-only">Read {project.title} case study — </span>
-                  <ProjectPreview config={preview} label={project.previewLabel}>
+                  <ProjectPreview
+                    config={preview}
+                    label={project.previewLabel}
+                    indexText={indexText}
+                    alternate={isAlternate}
+                  >
                     <div className="relative aspect-video w-full overflow-hidden">
                       <Image
                         src={project.coverImage}
                         alt={project.coverAlt}
                         fill
-                        sizes="(max-width: 1024px) 100vw, 58vw"
+                        sizes={
+                          preview.kind === 'laptop'
+                            ? '(max-width: 640px) 100vw, 1024px'
+                            : '(max-width: 1024px) 100vw, 58vw'
+                        }
                         className={preview.kind === 'scorecard' ? 'object-contain' :
                           'object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]'}
                       />

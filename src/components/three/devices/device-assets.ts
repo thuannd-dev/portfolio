@@ -1,24 +1,67 @@
 import {
-  CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace,
-  type Material, type Object3D, type BufferGeometry,
+  CanvasTexture,
+  Group,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  SRGBColorSpace,
+  type BufferGeometry,
+  type Material,
+  type Object3D,
+  type Texture,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {
+  LAPTOP_REST_ROTATION,
+  LAPTOP_REST_Y,
+  PHONE_LAYOUT,
+  sampleObjectEnvelope,
+} from './device-framing';
 import { lidAngle, phoneOffset } from './device-motion';
+
+export type TextureFilterMode = 'anisotropic-mipmap' | 'linear-no-mipmap';
+
+function configureScreenTexture(
+  texture: Texture,
+  maxAnisotropy: number,
+  mode: TextureFilterMode = 'anisotropic-mipmap'
+) {
+  texture.colorSpace = SRGBColorSpace;
+  texture.flipY = false;
+  texture.magFilter = LinearFilter;
+  if (mode === 'anisotropic-mipmap') {
+    // Three.js WebGLTextures.js only applies anisotropy when using a mipmap minFilter.
+    texture.generateMipmaps = true;
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.anisotropy = Math.max(1, Math.min(maxAnisotropy, 8));
+  } else {
+    texture.generateMipmaps = false;
+    texture.minFilter = LinearFilter;
+    texture.anisotropy = 1;
+  }
+}
 
 function releaseMeshes(root: Object3D) {
   const materials = new Set<Material>();
   const geometries = new Set<BufferGeometry>();
-  root.traverse(node => {
+  root.traverse((node) => {
     if (!(node instanceof Mesh)) return;
     geometries.add(node.geometry);
     for (const material of [node.material].flat()) materials.add(material);
   });
-  materials.forEach(material => material.dispose());
-  geometries.forEach(geometry => geometry.dispose());
+  materials.forEach((material) => material.dispose());
+  geometries.forEach((geometry) => geometry.dispose());
 }
 
 // The bundled GLB has no external buffers, images or runtime Draco decoder.
-export async function loadLaptop(bytes: ArrayBuffer, image: HTMLImageElement) {
+export async function loadLaptop(
+  bytes: ArrayBuffer,
+  image: HTMLImageElement,
+  maxAnisotropy = 1,
+  filterMode: TextureFilterMode = 'anisotropic-mipmap'
+) {
   const { scene } = await new GLTFLoader().parseAsync(bytes, '');
   const frame = scene.getObjectByName('Frame');
   const screen = frame?.getObjectByName('Screen');
@@ -27,8 +70,8 @@ export async function loadLaptop(bytes: ArrayBuffer, image: HTMLImageElement) {
     throw new Error('Missing laptop hinge or screen');
   }
 
-  // An img with srcset can have three different sizes (layout, density-
-  // corrected and decoded). Keep the GPU allocation fixed across resizes.
+  // Keep 1:1 1024px canvas width matching our 1024px P0 source assets
+  // (avoids upscaling blur and saves >2x uncompressed GPU texture memory).
   const panel = document.createElement('canvas');
   const ctx = panel.getContext('2d');
   if (!ctx || !image.naturalWidth || !image.naturalHeight) {
@@ -41,29 +84,28 @@ export async function loadLaptop(bytes: ArrayBuffer, image: HTMLImageElement) {
   panel.width = 1024;
   panel.height = Math.round(panel.width / aspect);
 
-  // The chassis material is shared in the source. Separate the keys and body.
-  const shell = new MeshStandardMaterial({ color: 0x616671, metalness: 0.24, roughness: 0.48 });
-  const keys = new MeshStandardMaterial({ color: 0x171921, roughness: 0.7 });
-  const rim = new MeshStandardMaterial({ color: 0x20222a, roughness: 0.6 });
+  // Space Black / Graphite anodized finish harmonized with Obsidian & Light themes.
+  const shell = new MeshStandardMaterial({ color: 0x23262d, metalness: 0.34, roughness: 0.42 });
+  const rim = new MeshStandardMaterial({ color: 0x17191f, metalness: 0.2, roughness: 0.55 });
+  const keys = new MeshStandardMaterial({ color: 0x111318, roughness: 0.72 });
   const texture = new CanvasTexture(panel);
-  texture.colorSpace = SRGBColorSpace;
-  texture.flipY = false;
+  configureScreenTexture(texture, maxAnisotropy, filterMode);
   const display = new MeshBasicMaterial({ map: texture, toneMapped: false });
   const replaced = new Set<Material>();
-  scene.traverse(node => {
+  scene.traverse((node) => {
     if (!(node instanceof Mesh) || node.name === 'Logo') return;
     replaced.add(node.material);
-    node.material = node === screen ? display : node === frame ? rim :
-      node.name === 'Body' ? shell : keys;
+    node.material =
+      node === screen ? display : node === frame ? rim : node.name === 'Body' ? shell : keys;
   });
-  replaced.forEach(material => material.dispose());
+  replaced.forEach((material) => material.dispose());
 
   const updateScreen = () => {
     if (!image.naturalWidth || !image.naturalHeight) return;
     const scale = Math.min(panel.width / image.naturalWidth, panel.height / image.naturalHeight);
     const w = image.naturalWidth * scale;
     const h = image.naturalHeight * scale;
-    ctx.fillStyle = '#16181c';
+    ctx.fillStyle = '#121418';
     ctx.fillRect(0, 0, panel.width, panel.height);
     ctx.drawImage(image, (panel.width - w) / 2, (panel.height - h) / 2, w, h);
     texture.needsUpdate = true;
@@ -71,15 +113,20 @@ export async function loadLaptop(bytes: ArrayBuffer, image: HTMLImageElement) {
   updateScreen();
 
   const hinge = frame.rotation.x;
-  scene.position.y = -0.34;
+  scene.position.y = LAPTOP_REST_Y;
+  const pose = (seconds: number, x: number, y: number) => {
+    const angle = lidAngle(seconds);
+    frame.rotation.x = hinge + angle;
+    scene.rotation.set(LAPTOP_REST_ROTATION.x + x, LAPTOP_REST_ROTATION.y + y, 0);
+    return angle !== 0;
+  };
+  const envelope = sampleObjectEnvelope(scene, pose);
+
   return {
-    scene, updateScreen,
-    pose(seconds: number, x: number, y: number) {
-      const angle = lidAngle(seconds);
-      frame.rotation.x = hinge + angle;
-      scene.rotation.set(0.05 + x, -0.065 + y, 0);
-      return angle !== 0;
-    },
+    scene,
+    envelope,
+    updateScreen,
+    pose,
     dispose() {
       texture.dispose();
       releaseMeshes(scene);
@@ -100,54 +147,69 @@ function phonePanel(image: HTMLImageElement) {
   return panel;
 }
 
-export async function loadPhones(bytes: ArrayBuffer, images: HTMLImageElement[]) {
-  if (images.length !== 2 || images.some(image => image.naturalWidth !== 780 || image.naturalHeight !== 1688)) {
+export async function loadPhones(
+  bytes: ArrayBuffer,
+  images: HTMLImageElement[],
+  maxAnisotropy = 1,
+  filterMode: TextureFilterMode = 'anisotropic-mipmap'
+) {
+  if (
+    images.length !== 2 ||
+    images.some((image) => image.naturalWidth !== 780 || image.naturalHeight !== 1688)
+  ) {
     throw new Error('Both mobile screenshots are required');
   }
   const panels = images.map(phonePanel);
   const { scene: product } = await new GLTFLoader().parseAsync(bytes, '');
   const screen = product.getObjectByName('Screen');
   const frame = product.getObjectByName('Frame');
-  if (!(screen instanceof Mesh) || !screen.geometry.hasAttribute('uv') ||
-      !(frame instanceof Mesh) || !(frame.material instanceof MeshStandardMaterial)) {
+  if (
+    !(screen instanceof Mesh) ||
+    !screen.geometry.hasAttribute('uv') ||
+    !(frame instanceof Mesh) ||
+    !(frame.material instanceof MeshStandardMaterial)
+  ) {
     releaseMeshes(product);
     throw new Error('Missing phone frame or screen');
   }
-  frame.material.color.set(0x2d3139);
-  frame.material.metalness = 0.28;
-  frame.material.roughness = 0.46;
-  // Clone before assigning screens. Geometry and the shell are shared within
-  // this pair only. Each display owns a separate unlit sRGB texture.
+  frame.material.color.set(0x1f2127);
+  frame.material.metalness = 0.36;
+  frame.material.roughness = 0.4;
+
+  // Clone before assigning screens. Geometry and shell are shared within this
+  // pair only. Each display owns a separate unlit sRGB texture.
   const lenses = product.clone(true);
   const originalDisplay = screen.material;
   const scene = new Group();
   scene.add(product, lenses);
   const textures = panels.map((panel, index) => {
     const texture = new CanvasTexture(panel);
-    texture.flipY = false;
-    texture.colorSpace = SRGBColorSpace;
+    configureScreenTexture(texture, maxAnisotropy, filterMode);
     const display = (index === 0 ? product : lenses).getObjectByName('Screen') as Mesh;
     display.material = new MeshBasicMaterial({ map: texture, toneMapped: false });
     return texture;
   });
   originalDisplay.dispose();
-  // Separate the silhouettes so neither screen covers the other.
-  product.rotation.set(-0.035, 0.17, 0.073);
-  lenses.rotation.set(-0.025, -0.14, -0.059);
+
+  const { left, right, travel } = PHONE_LAYOUT;
+  product.rotation.set(left.rx, left.ry, left.rz);
+  lenses.rotation.set(right.rx, right.ry, right.rz);
+  const pose = (seconds: number, x: number, y: number) => {
+    const first = phoneOffset(seconds);
+    const second = phoneOffset(seconds - 0.3);
+    product.position.set(left.x, left.y + first * travel, left.z);
+    lenses.position.set(right.x, right.y + second * travel, right.z);
+    scene.rotation.set(x, y, 0);
+    return second !== 0;
+  };
+  const envelope = sampleObjectEnvelope(scene, pose);
+
   return {
     scene,
-    pose(seconds: number, x: number, y: number) {
-      const first = phoneOffset(seconds);
-      const second = phoneOffset(seconds - 0.3);
-      // Leave room for both devices in the frustum during the entrance.
-      scene.scale.setScalar(1 + 0.32 * second);
-      product.position.set(-1.27, 0.24 + first, 0);
-      lenses.position.set(1.22, -0.21 + second, 0.3);
-      scene.rotation.set(x, y, 0);
-      return second !== 0;
-    },
+    envelope,
+    pose,
     dispose() {
-      textures.forEach(texture => texture.dispose());
+      textures.forEach((texture) => texture.dispose());
       releaseMeshes(scene);
     },
   };

@@ -15,6 +15,19 @@ import { PROJECT_DISCIPLINES } from '../src/lib/project-disciplines.ts';
 import { previewFor } from '../src/data/project-previews.ts';
 import { approach, clampElapsedSeconds, lidAngle } from '../src/components/three/devices/device-motion.ts';
 import { phoneOffset, tiltAxis } from '../src/components/three/devices/device-motion.ts';
+import {
+  DEVICE_CAMERA_FOV,
+  fitDeviceBoundsToCamera,
+  LAPTOP_CAMERA_Z,
+  LAPTOP_REST_ROTATION,
+  LAPTOP_REST_Y,
+  MAX_TILT_X,
+  MAX_TILT_Y,
+  PHONE_LAYOUT,
+  PHONES_CAMERA_Z,
+  projectBoundsRect,
+  sampleObjectEnvelope,
+} from '../src/components/three/devices/device-framing.ts';
 import { createModelCache, createPreviewPool } from '../src/components/three/devices/device-resources.ts';
 import {
   inspectStoredTheme,
@@ -721,6 +734,125 @@ describe('Glasses and Study-Hub assets', () => {
     assert.equal(Number.isFinite(settled), true);
     assert.equal(settled, 0.08);
     assert.equal(lidAngle(resumed), 0);
+  });
+
+  it('fits every real macbook-pro.glb and iphone-11.glb vertex without clipping across poses, tilts, and aspects', async () => {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const { Group, Mesh, Vector3 } = await import('three');
+
+    const loadGlb = async (relPath) => {
+      const bytes = fs.readFileSync(path.join(PUBLIC_DIR, relPath));
+      const { scene } = await new GLTFLoader().parseAsync(
+        bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+        ''
+      );
+      return scene;
+    };
+
+    const collectAllWorldVertices = (root) => {
+      const pts = [];
+      const tmp = new Vector3();
+      root.updateMatrixWorld(true);
+      root.traverse((node) => {
+        if (!(node instanceof Mesh)) return;
+        const pos = node.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          tmp.fromBufferAttribute(pos, i).applyMatrix4(node.matrixWorld);
+          pts.push([tmp.x, tmp.y, tmp.z]);
+        }
+      });
+      return pts;
+    };
+
+    // 1. Laptop across 12:10 mobile, 12:10 desktop, 106% & 120% expanded canvas ratios
+    const laptop = await loadGlb(previewFor('hybrid-graphrag-agent-platform').model);
+    const frame = laptop.getObjectByName('Frame');
+    const hinge = frame.rotation.x;
+    laptop.position.y = LAPTOP_REST_Y;
+    const laptopPose = (seconds, tx, ty) => {
+      const angle = lidAngle(seconds);
+      frame.rotation.x = hinge + angle;
+      laptop.rotation.set(LAPTOP_REST_ROTATION.x + tx, LAPTOP_REST_ROTATION.y + ty, 0);
+      return angle !== 0;
+    };
+    const laptopEnvelope = sampleObjectEnvelope(laptop, laptopPose);
+    for (const aspect of [12 / 10, (12 / 10) * 1.06, (12 / 10) * 1.2, 16 / 10]) {
+      const zoom = fitDeviceBoundsToCamera({
+        points: laptopEnvelope,
+        fovDeg: DEVICE_CAMERA_FOV,
+        aspect,
+        cameraZ: LAPTOP_CAMERA_Z,
+        margin: 0.05,
+      });
+      const cam = { fovDeg: DEVICE_CAMERA_FOV, aspect, cameraZ: LAPTOP_CAMERA_Z, zoom };
+      for (const s of [0, 0.25, 0.55, 2]) {
+        for (const tx of [-MAX_TILT_X, 0, MAX_TILT_X]) {
+          for (const ty of [-MAX_TILT_Y, 0, MAX_TILT_Y]) {
+            laptopPose(s, tx, ty);
+            const rect = projectBoundsRect(collectAllWorldVertices(laptop), cam);
+            assert.ok(rect.minU >= 0.04, `laptop aspect=${aspect} s=${s} minU=${rect.minU}`);
+            assert.ok(rect.maxU <= 0.96, `laptop aspect=${aspect} s=${s} maxU=${rect.maxU}`);
+            assert.ok(rect.minV >= 0.04, `laptop aspect=${aspect} s=${s} minV=${rect.minV}`);
+            assert.ok(rect.maxV <= 0.96, `laptop aspect=${aspect} s=${s} maxV=${rect.maxV}`);
+          }
+        }
+      }
+    }
+
+    // 2. Dual iPhones across 4:5 mobile and 7:9 desktop: 0% vertex clipping & 0% screen overlap
+    const product = await loadGlb(previewFor('glasses-ecommerce').model);
+    const lenses = product.clone(true);
+    const phones = new Group();
+    phones.add(product, lenses);
+    const { left, right, travel } = PHONE_LAYOUT;
+    product.rotation.set(left.rx, left.ry, left.rz);
+    lenses.rotation.set(right.rx, right.ry, right.rz);
+    const phonesPose = (seconds, tx, ty) => {
+      const first = phoneOffset(seconds);
+      const second = phoneOffset(seconds - 0.3);
+      product.position.set(left.x, left.y + first * travel, left.z);
+      lenses.position.set(right.x, right.y + second * travel, right.z);
+      phones.rotation.set(tx, ty, 0);
+      return second !== 0;
+    };
+    const phonesEnvelope = sampleObjectEnvelope(phones, phonesPose);
+    for (const aspect of [4 / 5, 7 / 9]) {
+      const zoom = fitDeviceBoundsToCamera({
+        points: phonesEnvelope,
+        fovDeg: DEVICE_CAMERA_FOV,
+        aspect,
+        cameraZ: PHONES_CAMERA_Z,
+        margin: 0.05,
+      });
+      const cam = { fovDeg: DEVICE_CAMERA_FOV, aspect, cameraZ: PHONES_CAMERA_Z, zoom };
+      for (const s of [0, 0.25, 0.55, 2]) {
+        for (const tx of [-MAX_TILT_X, 0, MAX_TILT_X]) {
+          for (const ty of [-MAX_TILT_Y, 0, MAX_TILT_Y]) {
+            phonesPose(s, tx, ty);
+            const rect = projectBoundsRect(collectAllWorldVertices(phones), cam);
+            assert.ok(rect.minU >= 0.04, `phones aspect=${aspect} s=${s} minU=${rect.minU}`);
+            assert.ok(rect.maxU <= 0.96, `phones aspect=${aspect} s=${s} maxU=${rect.maxU}`);
+            assert.ok(rect.minV >= 0.04, `phones aspect=${aspect} s=${s} minV=${rect.minV}`);
+            assert.ok(rect.maxV <= 0.96, `phones aspect=${aspect} s=${s} maxV=${rect.maxV}`);
+          }
+        }
+      }
+      // Verify 0% horizontal overlap between left & right Screen projections at rest
+      phonesPose(2, 0, 0);
+      phones.updateMatrixWorld(true);
+      const leftScreenRect = projectBoundsRect(
+        collectAllWorldVertices(product.getObjectByName('Screen')),
+        cam
+      );
+      const rightScreenRect = projectBoundsRect(
+        collectAllWorldVertices(lenses.getObjectByName('Screen')),
+        cam
+      );
+      assert.ok(
+        leftScreenRect.maxU < rightScreenRect.minU,
+        `phone screens overlapped at aspect=${aspect}: left.maxU=${leftScreenRect.maxU} >= right.minU=${rightScreenRect.minU}`
+      );
+    }
   });
 });
 

@@ -1,7 +1,9 @@
 import { expect, test, type APIResponse, type Locator } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import sharp from 'sharp';
 import { expectNodeInFrame } from './helpers/diagram';
-import { preview } from './helpers/project-preview';
+import { preview, watchDevice } from './helpers/project-preview';
+import { measureGraphRagScreen, measureReactivitiesScreen, projectLaptopEnvelope } from './helpers/device-screen-projection';
 
 function relLuminance(r: number, g: number, b: number) {
   const lin = [r, g, b].map((c) => {
@@ -40,21 +42,6 @@ async function measureButtonIconContrast(button: Locator) {
   center.sort((a, b) => Math.abs(b - bgLum) - Math.abs(a - bgLum));
   const strokeLum = center[Math.min(4, center.length - 1)];
   return contrastRatio(bgLum, strokeLum);
-}
-
-async function canvasPixels(canvas: Locator) {
-  const shot = await canvas.screenshot({ animations: 'disabled' });
-  const { data, info } = await sharp(shot).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  return (x: number, y: number, w: number, h: number, match: (r: number, g: number, b: number) => boolean) => {
-    let count = 0;
-    for (let row = Math.floor(y * info.height); row < (y + h) * info.height; row++) {
-      for (let col = Math.floor(x * info.width); col < (x + w) * info.width; col++) {
-        const i = (row * info.width + col) * info.channels;
-        if (match(data[i], data[i + 1], data[i + 2])) count++;
-      }
-    }
-    return count;
-  };
 }
 
 function header(response: APIResponse, name: string) {
@@ -254,7 +241,7 @@ test.describe('7C.1 — Pre-hydration Diagram & Sidebar readiness', () => {
   });
 });
 
-test.describe('7C.2 — Phase 7B 3D lifecycle, Glasses threshold, and /models headers', () => {
+test.describe('7C.2 & Phase 8 — 3D lifecycle, 3-card scheduling, zero-CLS, shadow GPU cleanup, and /models headers', () => {
   test('concurrent laptop previews deduplicate macbook-pro.glb to one network fetch', async ({
     page,
   }) => {
@@ -262,6 +249,10 @@ test.describe('7C.2 — Phase 7B 3D lifecycle, Glasses threshold, and /models he
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
+
+    // Isolate Glasses (abort its screen fetch so it yields its pool slot) to verify
+    // both laptops concurrently loading macbook-pro.glb deduplicate to one request.
+    await page.route('**/images/devices/glasses-lenses.webp', (route) => route.fulfill({ status: 404 }));
 
     let requests = 0;
     let releaseGlb!: () => void;
@@ -291,68 +282,124 @@ test.describe('7C.2 — Phase 7B 3D lifecycle, Glasses threshold, and /models he
     expect(requests).toBe(1);
     expect(errors).toEqual([]);
 
-    // Confirm both laptops still display their own distinct screen textures.
+    // Confirm both laptops still display their own distinct projected screen UIs.
     await expect
-      .poll(async () => {
-        const feedCount = await canvasPixels(reactivities.stage.locator('canvas'));
-        const graphCount = await canvasPixels(graph.stage.locator('canvas'));
-        const feedBlueBanner = feedCount(0.25, 0.15, 0.5, 0.06, (r, g, b) => b > 95 && b > r + 60);
-        const graphWhiteCanvas = graphCount(0.25, 0.15, 0.5, 0.4, (r, g, b) => Math.min(r, g, b) > 220);
-        return feedBlueBanner > 250 && graphWhiteCanvas > 2000;
-      }, { timeout: 10000 })
-      .toBe(true);
+      .poll(
+        async () => ({
+          feed: await measureReactivitiesScreen(reactivities.stage.locator('canvas')),
+          graph: await measureGraphRagScreen(graph.stage.locator('canvas')),
+        }),
+        { timeout: 10000 }
+      )
+      .toEqual({
+        feed: { banner: true, feed: true, calendar: true },
+        graph: { bright: true, menu: true, send: true },
+      });
   });
 
-  test('Glasses enforces 275px boundary, activates at 508/520/1024px without re-downloading on font scale', async ({
+  test('three simultaneously eligible 3D cards cap contexts at 2, keep visible fallback on the 3rd card, and promote it on scroll', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 2600 });
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+    const probe = await watchDevice(page, '#projects');
+
+    await page.goto('/#projects', { waitUntil: 'networkidle' });
+    const graph = preview(page, 'hybrid-graphrag-agent-platform');
+    const phones = preview(page, 'glasses-ecommerce');
+    const reactivities = preview(page, 'reactivities');
+
+    await expect.poll(async () => (await probe()).alive, { timeout: 10000 }).toBe(2);
+    await expect(page.locator('#projects canvas')).toHaveCount(2);
+
+    // Every visible card must show either an active 3D canvas or a visible opacity-1 fallback image (0 blank voids).
+    for (const card of [graph, phones, reactivities]) {
+      const visibleState = await card.stage.evaluate((el) => {
+        const state = el.getAttribute('data-preview-state');
+        const hasCanvas = !!el.querySelector('canvas');
+        const img = el.querySelector('img');
+        const poster = el.querySelector<HTMLElement>(':scope > div:has(img)');
+        const posterOpacity = poster ? parseFloat(getComputedStyle(poster).opacity) : 0;
+        return { state, hasCanvas, posterOpacity, imgReady: Boolean(img && img.naturalWidth > 0) };
+      });
+      if (visibleState.state === 'ready') {
+        expect(visibleState.hasCanvas).toBe(true);
+      } else {
+        expect(visibleState.state).toBe('poster');
+        expect(visibleState.posterOpacity).toBe(1);
+        expect(visibleState.imgReady).toBe(true);
+      }
+    }
+
+    // Narrow to a standard mobile height and scroll to Reactivities -> promoted to live 3D within pool cap <= 2.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await reactivities.center();
+    await reactivities.ready();
+    expect((await probe()).alive).toBeLessThanOrEqual(2);
+  });
+
+  test('Glasses enforces synchronized 312px CSS/JS threshold with zero vertical canvas overflow across viewports and font scales', async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
     const pair = preview(page, 'glasses-ecommerce');
-    const slotHeight = () =>
-      pair.stage.evaluate((el) => {
-        const slot = el.querySelector<HTMLElement>(':scope > div[aria-hidden="true"] > div');
-        return slot ? slot.clientHeight : 0;
+    const inspectStage = (stage: Locator) =>
+      stage.evaluate((el) => {
+        const art = el.closest('article')!;
+        const details = art.children[1] as HTMLElement;
+        const canvas = el.querySelector('canvas');
+        const sr = el.getBoundingClientRect();
+        const dr = details.getBoundingClientRect();
+        const cr = canvas ? canvas.getBoundingClientRect() : null;
+        return {
+          width: sr.width,
+          height: sr.height,
+          state: el.getAttribute('data-preview-state'),
+          aspectRatio: getComputedStyle(el).aspectRatio,
+          stacked: dr.top >= sr.bottom - 2,
+          canvasTop: cr ? cr.top : null,
+          canvasBottom: cr ? cr.bottom : null,
+          stageTop: sr.top,
+          stageBottom: sr.bottom,
+          detailsTop: dr.top,
+        };
       });
 
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/', { waitUntil: 'networkidle' });
+    await pair.center();
+    await pair.poster();
+    const narrow = await inspectStage(pair.stage);
+    expect(narrow.width).toBeLessThan(312);
+    expect(narrow.aspectRatio).toBe('auto');
 
-    // Below threshold: 390px, 500px, and exact 274px boundary (506px) stay on poster.
-    for (const [width, exactHeight] of [[390, null], [500, null], [506, 274]] as const) {
-      await page.setViewportSize({ width, height: 844 });
-      await pair.center();
-      await pair.poster();
-      const h = await slotHeight();
-      expect(h, `width ${width}`).toBeLessThan(275);
-      if (exactHeight !== null) expect(h, `exact boundary width ${width}`).toBe(exactHeight);
-    }
-
-    // Exact 275px (508px), 276px (510px), 520px, and 1024px desktop (Light & Dark) activate dual iPhones cleanly.
-    for (const [width, height, scheme, exactHeight] of [
-      [508, 844, 'light', 275],
-      [510, 844, 'light', 276],
-      [520, 844, 'light', null],
-      [1024, 768, 'light', null],
-      [1024, 768, 'dark', null],
+    for (const [width, height, scheme] of [
+      [360, 844, 'light'],
+      [390, 844, 'dark'],
+      [520, 844, 'light'],
+      [1024, 768, 'light'],
+      [1024, 768, 'dark'],
     ] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width, height });
       await pair.center();
       await pair.ready();
-      const h = await slotHeight();
-      expect(h, `${width}x${height} ${scheme}`).toBeGreaterThanOrEqual(275);
-      if (exactHeight !== null) expect(h, `exact boundary width ${width}`).toBe(exactHeight);
-      await expect(pair.stage.locator('canvas')).toHaveCount(1);
+      const geom = await inspectStage(pair.stage);
+      expect(geom.width, `${width}x${height} ${scheme}`).toBeGreaterThanOrEqual(312);
+      expect(geom.aspectRatio, `${width}x${height} ${scheme}`).toBe(width >= 1024 ? '7 / 9' : '4 / 5');
+      expect(geom.canvasTop!).toBeGreaterThanOrEqual(geom.stageTop - 1);
+      expect(geom.canvasBottom!).toBeLessThanOrEqual(geom.stageBottom + 1);
+      if (geom.stacked) expect(geom.canvasBottom!).toBeLessThanOrEqual(geom.detailsTop);
     }
 
-    // Font scaling 100 -> 125 -> 150 -> 200 -> 100% at 512px and 1024px respects the 275px threshold
-    // and restores 3D from cache without re-downloading iphone-11.glb or screen WebPs.
+    // Font scaling 100 -> 125 -> 150 -> 200 -> 100% at 390px and 1024px keeps CSS/JS in sync,
+    // zero vertical canvas overflow, and reuses cached bytes (0 extra downloads).
     const glassesAssetRequests: string[] = [];
     page.on('request', (req) => {
       const p = new URL(req.url()).pathname;
       if (p.includes('iphone-11.glb') || p.includes('/images/devices/')) glassesAssetRequests.push(p);
     });
-    for (const [width, height] of [[512, 844], [1024, 768]] as const) {
+    for (const [width, height] of [[390, 844], [1024, 768]] as const) {
       await page.setViewportSize({ width, height });
       await pair.center();
       await pair.ready();
@@ -361,13 +408,819 @@ test.describe('7C.2 — Phase 7B 3D lifecycle, Glasses threshold, and /models he
           document.documentElement.style.fontSize = `${s}%`;
         }, size);
         await pair.center();
-        const h = await slotHeight();
-        if (h >= 275) await pair.ready();
+        const beforeState = await inspectStage(pair.stage);
+        if (beforeState.width >= 312) await pair.ready();
         else await pair.poster();
+        const geom = await inspectStage(pair.stage);
+        if (geom.width >= 312) {
+          const expectedRatio = width >= 1024 && size === 100 ? '7 / 9' : '4 / 5';
+          expect(geom.aspectRatio, `phones ${width}@${size}% aspectRatio`).toBe(expectedRatio);
+          expect(geom.canvasTop!, `phones ${width}@${size}% top`).toBeGreaterThanOrEqual(geom.stageTop - 1);
+          expect(geom.canvasBottom!, `phones ${width}@${size}% bottom`).toBeLessThanOrEqual(
+            geom.stageBottom + 1
+          );
+          if (geom.stacked) {
+            expect(geom.canvasBottom!, `phones ${width}@${size}% clears details`).toBeLessThanOrEqual(
+              geom.detailsTop
+            );
+          }
+        } else {
+          expect(geom.aspectRatio, `phones ${width}@${size}% poster aspectRatio`).toBe('auto');
+          expect(geom.canvasBottom).toBeNull();
+        }
       }
       await pair.ready();
     }
     expect(glassesAssetRequests).toEqual([]);
+  });
+
+  test('Laptops enforce synchronized 312px CSS/JS threshold with zero vertical canvas overflow across font scales', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const inspectStage = (stage: Locator) =>
+      stage.evaluate((el) => {
+        const art = el.closest('article')!;
+        const details = art.children[1] as HTMLElement;
+        const canvas = el.querySelector('canvas');
+        const sr = el.getBoundingClientRect();
+        const dr = details.getBoundingClientRect();
+        const cr = canvas ? canvas.getBoundingClientRect() : null;
+        return {
+          width: sr.width,
+          aspectRatio: getComputedStyle(el).aspectRatio,
+          stacked: dr.top >= sr.bottom - 2,
+          canvasTop: cr ? cr.top : null,
+          canvasBottom: cr ? cr.bottom : null,
+          stageTop: sr.top,
+          stageBottom: sr.bottom,
+          detailsTop: dr.top,
+        };
+      });
+
+    for (const slug of ['hybrid-graphrag-agent-platform', 'reactivities'] as const) {
+      const card = preview(page, slug);
+      for (const [width, height] of [[390, 844], [1024, 768]] as const) {
+        await page.setViewportSize({ width, height });
+        await card.center();
+        await card.ready();
+        for (const size of [100, 125, 150, 200, 100]) {
+          await page.evaluate((s) => {
+            document.documentElement.style.fontSize = `${s}%`;
+          }, size);
+          await card.center();
+          const beforeState = await inspectStage(card.stage);
+          if (beforeState.width >= 312) await card.ready();
+          else await card.poster();
+          const geom = await inspectStage(card.stage);
+          if (geom.width >= 312) {
+            expect(geom.aspectRatio, `${slug} ${width}@${size}%`).toBe('12 / 10');
+            expect(geom.canvasTop!, `${slug} ${width}@${size}% top`).toBeGreaterThanOrEqual(geom.stageTop - 1);
+            expect(geom.canvasBottom!, `${slug} ${width}@${size}% bottom`).toBeLessThanOrEqual(
+              geom.stageBottom + 1
+            );
+            if (geom.stacked) {
+              expect(geom.canvasBottom!, `${slug} ${width}@${size}% clears details`).toBeLessThanOrEqual(
+                geom.detailsTop
+              );
+            }
+          } else {
+            expect(geom.aspectRatio, `${slug} ${width}@${size}% poster`).toBe('auto');
+            expect(geom.canvasBottom).toBeNull();
+          }
+        }
+        await card.ready();
+      }
+    }
+  });
+
+  test('Phase 8 keeps zero vertical canvas overflow on fresh font-scale loads (125%, 150%, 200%) at DPR 2 and desktop-to-mobile resize', async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      reducedMotion: 'no-preference',
+      colorScheme: 'light',
+    });
+    try {
+      for (const scale of [125, 150, 200] as const) {
+        const page = await context.newPage();
+        await page.addInitScript((s) => {
+          const apply = () => {
+            if (document.documentElement) document.documentElement.style.fontSize = `${s}%`;
+          };
+          apply();
+          document.addEventListener('DOMContentLoaded', apply);
+        }, scale);
+        await page.goto('/', { waitUntil: 'networkidle' });
+        for (const [slug, expectedRatio] of [
+          ['glasses-ecommerce', '4 / 5'],
+          ['hybrid-graphrag-agent-platform', '12 / 10'],
+        ] as const) {
+          const card = preview(page, slug);
+          await card.center();
+          const width = await card.stage.evaluate((el) => el.getBoundingClientRect().width);
+          if (width >= 312) await card.ready();
+          else await card.poster();
+          const geom = await card.stage.evaluate((el) => {
+            const details = el.closest('article')!.children[1] as HTMLElement;
+            const sr = el.getBoundingClientRect();
+            const dr = details.getBoundingClientRect();
+            const canvas = el.querySelector('canvas');
+            const cr = canvas ? canvas.getBoundingClientRect() : null;
+            return {
+              aspectRatio: getComputedStyle(el).aspectRatio,
+              stageTop: sr.top,
+              stageBottom: sr.bottom,
+              detailsTop: dr.top,
+              canvasTop: cr ? cr.top : null,
+              canvasBottom: cr ? cr.bottom : null,
+            };
+          });
+          if (width >= 312) {
+            expect(geom.aspectRatio, `fresh ${slug}@${scale}%`).toBe(expectedRatio);
+            expect(geom.canvasTop!).toBeGreaterThanOrEqual(geom.stageTop - 1);
+            expect(geom.canvasBottom!).toBeLessThanOrEqual(geom.stageBottom + 1);
+            expect(geom.canvasBottom!).toBeLessThanOrEqual(geom.detailsTop);
+          } else {
+            expect(geom.aspectRatio, `fresh ${slug}@${scale}% poster`).toBe('auto');
+            expect(geom.canvasBottom).toBeNull();
+          }
+        }
+        await page.close();
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('Phase 8 keeps zero vertical canvas drift on desktop-to-mobile resize at DPR 2', async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 1366, height: 840 },
+      deviceScaleFactor: 2,
+      reducedMotion: 'no-preference',
+      colorScheme: 'light',
+    });
+    try {
+      const resizePage = await context.newPage();
+      await resizePage.goto('/', { waitUntil: 'networkidle' });
+      const phones = preview(resizePage, 'glasses-ecommerce');
+      await phones.center();
+      await phones.ready();
+      await resizePage.setViewportSize({ width: 390, height: 844 });
+      await phones.center();
+      await phones.ready();
+      const afterResize = await phones.stage.evaluate((el) => {
+        const sr = el.getBoundingClientRect();
+        const cr = el.querySelector('canvas')!.getBoundingClientRect();
+        const dr = el.closest('article')!.children[1].getBoundingClientRect();
+        return { stageBottom: sr.bottom, canvasBottom: cr.bottom, detailsTop: dr.top };
+      });
+      expect(afterResize.canvasBottom).toBeLessThanOrEqual(afterResize.stageBottom + 1);
+      expect(afterResize.canvasBottom).toBeLessThanOrEqual(afterResize.detailsTop);
+      await resizePage.close();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('Phase 8 keeps SSR poster visible during slow 3D loading and runs zero idle loader animations', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+
+    let releaseGlb!: () => void;
+    const glbGate = new Promise<void>((resolve) => {
+      releaseGlb = resolve;
+    });
+    await page.route('**/models/portfolio/iphone-11.glb', async (route) => {
+      await glbGate;
+      await route.continue().catch(() => {});
+    });
+
+    const phones = preview(page, 'glasses-ecommerce');
+    const countLoaderAnims = () =>
+      page.evaluate(() =>
+        document
+          .getAnimations()
+          .filter(
+            (a) =>
+              a.playState === 'running' &&
+              a.effect instanceof KeyframeEffect &&
+              a.effect.target instanceof Element &&
+              a.effect.target.className.toString().includes('loaderDot')
+          ).length
+      );
+
+    try {
+      await page.goto('/', { waitUntil: 'networkidle' });
+      // Before scrolling to any 3D card: zero idle loaderDot animations anywhere.
+      expect(await countLoaderAnims()).toBe(0);
+
+      await phones.center();
+      await expect(phones.stage).toHaveAttribute('data-preview-state', 'loading', { timeout: 10000 });
+
+      // SSR poster must stay fully opaque and visible throughout slow loading.
+      const loadingState = await phones.stage.evaluate((el) => {
+        const poster = el.querySelector<HTMLElement>(':scope > div:has(img)')!;
+        const img = el.querySelector('img')!;
+        return {
+          posterOpacity: parseFloat(getComputedStyle(poster).opacity),
+          imgNaturalWidth: img.naturalWidth,
+        };
+      });
+      expect(loadingState.posterOpacity).toBe(1);
+      expect(loadingState.imgNaturalWidth).toBeGreaterThan(0);
+
+      // Past the 450ms delay, only the active loading card animates its 3 loader dots.
+      await expect
+        .poll(
+          () =>
+            phones.stage.evaluate((el) => {
+              const loader = el.querySelector<HTMLElement>('[class*="loader"]')!;
+              return parseFloat(getComputedStyle(loader).opacity);
+            }),
+          { timeout: 3000 }
+        )
+        .toBeGreaterThan(0.5);
+      expect(await countLoaderAnims()).toBe(3);
+      await expect(phones.stage.locator(':scope > [class*="loader"]')).toHaveCSS('transition-delay', '0.45s');
+    } finally {
+      releaseGlb();
+    }
+
+    // Once WebGL renders frame 1, poster crossfades out and ALL loader animations stop (0 running).
+    await phones.ready();
+    const loader = phones.stage.locator(':scope > [class*="loader"]');
+    await expect(loader).toHaveCSS('transition-delay', '0s');
+    await expect(loader).toHaveCSS('opacity', '0');
+    await expect
+      .poll(
+        () =>
+          phones.stage.evaluate((el) => ({
+            posterOpacity: parseFloat(getComputedStyle(el.querySelector<HTMLElement>(':scope > div:has(img)')!).opacity),
+            deviceOpacity: parseFloat(getComputedStyle(el.querySelector<HTMLElement>('[class*="device"]')!).opacity),
+          })),
+        { timeout: 3000 }
+      )
+      .toEqual({ posterOpacity: 0, deviceOpacity: 1 });
+    expect(await countLoaderAnims()).toBe(0);
+
+    // Check desktop backdrop Option A geometry (01/03 600x500, 02 portrait 460x590, 04 no occluded numeral).
+    await page.setViewportSize({ width: 1366, height: 840 });
+    const backdrops = await page.evaluate(() =>
+      ['hybrid-graphrag-agent-platform', 'glasses-ecommerce', 'reactivities', 'study-hub'].map((slug) => {
+        const art = document.querySelector(`#projects article[data-project-slug="${slug}"]`)!;
+        const svg = art.querySelector('svg[class*="backdropSvg"]')!;
+        const text = svg.querySelector('text');
+        return {
+          slug,
+          viewBox: svg.getAttribute('viewBox'),
+          numeral: text ? text.textContent?.trim() : null,
+        };
+      })
+    );
+    expect(backdrops).toEqual([
+      { slug: 'hybrid-graphrag-agent-platform', viewBox: '0 0 600 500', numeral: '01' },
+      { slug: 'glasses-ecommerce', viewBox: '0 0 460 590', numeral: '02' },
+      { slug: 'reactivities', viewBox: '0 0 600 500', numeral: '03' },
+      { slug: 'study-hub', viewBox: '0 0 600 360', numeral: null },
+    ]);
+  });
+
+  test('Phase 8 SSR-reserved geometry produces zero preview layout shift across hydration, reload, BFCache, context loss, and 404', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+
+    await page.addInitScript(() => {
+      const shifts: number[] = [];
+      (window as unknown as { __previewShifts?: number[] }).__previewShifts = shifts;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const ls = entry as PerformanceEntry & { value?: number; hadRecentInput?: boolean };
+          if (!ls.hadRecentInput && typeof ls.value === 'number') shifts.push(ls.value);
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+
+    const measureStages = () =>
+      page.evaluate(() =>
+        ['hybrid-graphrag-agent-platform', 'glasses-ecommerce', 'reactivities'].map((slug) => {
+          const art = document.querySelector<HTMLElement>(`#projects article[data-project-slug="${slug}"]`)!;
+          const el = art.querySelector<HTMLElement>('[data-preview-state]')!;
+          const details = art.children[1] as HTMLElement;
+          const sr = el.getBoundingClientRect();
+          const dr = details.getBoundingClientRect();
+          const canvas = el.querySelector('canvas');
+          const cr = canvas ? canvas.getBoundingClientRect() : null;
+          return {
+            slug,
+            w: Math.round(sr.width),
+            h: Math.round(sr.height),
+            detailsGap: Math.round(dr.top - sr.bottom),
+            canvasFits: cr ? cr.bottom <= sr.bottom + 1 && cr.top >= sr.top - 1 : true,
+          };
+        })
+      );
+    const readCls = () =>
+      page.evaluate(() =>
+        ((window as unknown as { __previewShifts?: number[] }).__previewShifts ?? []).reduce((a, b) => a + b, 0)
+      );
+
+    // 1. Pre-hydration -> hydration -> 3D mount
+    let releaseJs!: () => void;
+    const jsGate = new Promise<void>((resolve) => {
+      releaseJs = resolve;
+    });
+    const jsHandler = async (route: import('@playwright/test').Route) => {
+      await jsGate;
+      await route.continue().catch(() => {});
+    };
+    await page.route('**/_next/static/**/*.js', jsHandler);
+
+    let preHydration!: Awaited<ReturnType<typeof measureStages>>;
+    let clsBeforeRelease = 0;
+    try {
+      await page.goto('/#projects', { waitUntil: 'commit' });
+      await page
+        .locator('#projects [data-project-slug="glasses-ecommerce"] [data-preview-state]')
+        .waitFor({ state: 'attached' });
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      );
+      preHydration = await measureStages();
+      expect(preHydration[1].h).toBeGreaterThanOrEqual(420);
+      clsBeforeRelease = await readCls();
+    } finally {
+      releaseJs();
+      await page.unroute('**/_next/static/**/*.js', jsHandler);
+    }
+
+    await page.waitForLoadState('networkidle');
+    const phones = preview(page, 'glasses-ecommerce');
+    await phones.center();
+    await phones.ready();
+    expect(await measureStages()).toEqual(preHydration);
+    expect(await readCls() - clsBeforeRelease).toBe(0);
+
+    // 2. Reload -> zero stage/details geometry change and 0 CLS after fonts settle
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.fonts.ready);
+    const clsAfterReloadFonts = await readCls();
+    await phones.center();
+    await phones.ready();
+    expect(await measureStages()).toEqual(preHydration);
+    expect(await readCls() - clsAfterReloadFonts).toBe(0);
+
+    // 3. BFCache (persisted pagehide/pageshow + real route round-trip) -> zero geometry change & 0 CLS
+    const clsBeforeBfcache = await readCls();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    await phones.poster();
+    expect(await measureStages()).toEqual(preHydration);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await phones.ready();
+    expect(await measureStages()).toEqual(preHydration);
+    expect(await readCls() - clsBeforeBfcache).toBe(0);
+
+    await page.goto('/uses', { waitUntil: 'networkidle' });
+    await page.goBack({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.fonts.ready);
+    const clsAfterBack = await readCls();
+    await phones.center();
+    await phones.ready();
+    expect(await measureStages()).toEqual(preHydration);
+    expect(await readCls() - clsAfterBack).toBe(0);
+
+    // 4. WebGL context loss -> restores visible poster without shifting stage or details
+    const clsBeforeLoss = await readCls();
+    await phones.stage.locator('canvas').evaluate((c: HTMLCanvasElement) => {
+      c.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
+    });
+    await expect(phones.stage).toHaveAttribute('data-preview-state', 'failed');
+    await expect
+      .poll(() =>
+        phones.stage.evaluate((el) =>
+          parseFloat(getComputedStyle(el.querySelector<HTMLElement>(':scope > div:has(img)')!).opacity)
+        )
+      )
+      .toBe(1);
+    expect(await measureStages()).toEqual(preHydration);
+    expect(await readCls() - clsBeforeLoss).toBe(0);
+
+    // 5. Fresh HTTP 404 on model asset -> keeps identical stage/details geometry, visible poster, and 0 CLS
+    let fourOhFourHits = 0;
+    await page.route('**/models/portfolio/iphone-11.glb', (route) => {
+      fourOhFourHits += 1;
+      return route.fulfill({ status: 404 });
+    });
+    await page.goto('about:blank');
+    await page.goto('/#projects', { waitUntil: 'networkidle' });
+    await page.evaluate(() => document.fonts.ready);
+    const clsBefore404 = await readCls();
+    await phones.center();
+    await expect(phones.stage).toHaveAttribute('data-preview-state', 'failed');
+    expect(fourOhFourHits).toBe(1);
+    const poster404Opacity = await phones.stage.evaluate((el) =>
+      parseFloat(getComputedStyle(el.querySelector<HTMLElement>(':scope > div:has(img)')!).opacity)
+    );
+    expect(poster404Opacity).toBe(1);
+    expect(await measureStages()).toEqual(preHydration);
+    expect(await readCls() - clsBefore404).toBe(0);
+  });
+
+  test('Phase 8 reveal observer stops RAF below 25%, plays on >=25%, and preserves first-time opening if revoked early', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 840 });
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
+    const probe = await watchDevice(page, '[data-project-slug="hybrid-graphrag-agent-platform"]');
+    const graph = preview(page, 'hybrid-graphrag-agent-platform');
+
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    // Position GraphRAG so only ~12% of its height is visible at bottom of viewport (below 25% reveal threshold).
+    await graph.stage.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      window.scrollBy({ top: r.top - window.innerHeight + Math.round(r.height * 0.12), behavior: 'instant' });
+    });
+    await graph.ready();
+    const afterFirstFrame = (await probe()).frames;
+    await page.waitForTimeout(1400);
+    // Must NOT spin RAF while sitting below 25% visibility!
+    expect((await probe()).frames).toBe(afterFirstFrame);
+
+    // Revoke before ever reaching 25% reveal by scrolling back to top.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await graph.poster();
+
+    // Now center (>=25% visible): first-time opening animation MUST still play (>1 frame) and settle to 0 FPS.
+    await graph.center();
+    await graph.ready();
+    await expect.poll(async () => (await probe()).frames, { timeout: 5000 }).toBeGreaterThan(afterFirstFrame + 2);
+    await page.waitForTimeout(1500);
+    const settled = (await probe()).frames;
+    await page.waitForTimeout(1100);
+    expect((await probe()).frames).toBe(settled);
+
+    // After completion, scrolling away and back must NOT replay opening animation (draws 1 restored frame then rests).
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await graph.poster();
+    await graph.center();
+    await graph.ready();
+    await page.waitForTimeout(300);
+    const restored = (await probe()).frames;
+    await page.waitForTimeout(1100);
+    expect((await probe()).frames).toBe(restored);
+  });
+
+  test('Phase 8 short-viewport 10% reveal fallback ignores ~8% visibility, triggers at ~14% (<25%), and settles to 0 FPS', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
+    const probe = await watchDevice(page, '[data-project-slug="glasses-ecommerce"]');
+    const phones = preview(page, 'glasses-ecommerce');
+    const backdrop = phones.stage.locator('[data-backdrop-device="phones"]');
+
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    const scrollToFraction = async (fraction: number) =>
+      phones.stage.evaluate((el, frac) => {
+        const r = el.getBoundingClientRect();
+        window.scrollBy({
+          top: r.top - window.innerHeight + Math.round(r.height * frac),
+          behavior: 'instant',
+        });
+        const next = el.getBoundingClientRect();
+        const visibleH = Math.max(0, Math.min(next.bottom, window.innerHeight) - Math.max(next.top, 0));
+        return { height: next.height, ratio: visibleH / next.height };
+      }, fraction);
+
+    // 1. At ~7.5% visible (>=5% preload, <10% short-viewport reveal): draws frame 1 only, does NOT reveal or spin RAF.
+    const at8 = await scrollToFraction(0.075);
+    expect(at8.height).toBeGreaterThan(390 * 0.8);
+    expect(at8.ratio).toBeGreaterThanOrEqual(0.055);
+    expect(at8.ratio).toBeLessThan(0.095);
+    await phones.ready();
+    await expect(backdrop).toHaveAttribute('data-visible', 'false');
+    const framesAt8 = (await probe()).frames;
+    await page.waitForTimeout(1100);
+    expect((await probe()).frames).toBe(framesAt8);
+
+    // 2. At ~14% visible (>=10% short-viewport fallback AND strictly <25% normal threshold): reveals, animates, then stops RAF.
+    const at14 = await scrollToFraction(0.14);
+    expect(at14.ratio).toBeGreaterThanOrEqual(0.11);
+    expect(at14.ratio).toBeLessThan(0.22);
+    await expect(backdrop).toHaveAttribute('data-visible', 'true');
+    await expect.poll(async () => (await probe()).frames, { timeout: 5000 }).toBeGreaterThan(framesAt8 + 2);
+    // The second phone starts 300ms late and moves for 1650ms. Check the
+    // first draw that completes that timeline, including any frames between polls.
+    const completionFrame = () => page.evaluate(start => {
+      const times = window.previewProbe.frameTimes;
+      let elapsed = 0;
+      for (let i = start + 1; i < times.length; i++) {
+        elapsed += (times[i] - times[i - 1]) / 1000;
+        if (elapsed - 0.3 >= 1.65) return i + 1;
+      }
+      return 0;
+    }, framesAt8);
+    await expect.poll(completionFrame).toBeGreaterThan(framesAt8 + 2);
+    const settled = await completionFrame();
+    expect((await probe()).frames).toBe(settled);
+    await page.waitForTimeout(1100);
+    expect((await probe()).frames).toBe(settled);
+  });
+
+  test('Phase 8 supports desktop DPR 2 and window-wide mouse parallax from the copy column', async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      baseURL,
+      viewport: { width: 1366, height: 840 },
+      deviceScaleFactor: 2,
+      colorScheme: 'dark',
+      reducedMotion: 'no-preference',
+    });
+    try {
+      const page = await context.newPage();
+      const probe = await watchDevice(page, '[data-project-slug="hybrid-graphrag-agent-platform"]');
+      const graph = preview(page, 'hybrid-graphrag-agent-platform');
+      await page.goto('/', { waitUntil: 'networkidle' });
+      await graph.center();
+      await graph.ready();
+
+      const dpr = await graph.stage
+        .locator('canvas')
+        .evaluate((c: HTMLCanvasElement) => c.width / c.clientWidth);
+      expect(dpr).toBeGreaterThan(1.9);
+      expect(dpr).toBeLessThanOrEqual(2.05);
+
+      await page.waitForTimeout(1500);
+      const beforeMove = (await probe()).frames;
+      const headingBox = await page
+        .locator('#projects article[data-project-slug="hybrid-graphrag-agent-platform"] h3')
+        .boundingBox();
+      expect(headingBox).not.toBeNull();
+      await page.mouse.move(headingBox!.x + 20, headingBox!.y + 10);
+      await page.mouse.move(headingBox!.x + 140, headingBox!.y + 40);
+      await expect.poll(async () => (await probe()).frames).toBeGreaterThan(beforeMove);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('Phase 8 Contact Shadow explicitly disposes all GPU framebuffers and textures across 10 scroll cycles', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1366, height: 840 });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
+    await page.addInitScript(() => {
+      const fbos = new Map<WebGLFramebuffer, WebGL2RenderingContext>();
+      const texs = new Map<WebGLTexture, WebGL2RenderingContext>();
+      const counters = { createdFbos: 0, deletedFbos: 0, createdTextures: 0, deletedTextures: 0 };
+      (window as unknown as {
+        __readGpuStats?: () => {
+          createdFbos: number;
+          deletedFbos: number;
+          createdTextures: number;
+          deletedTextures: number;
+          liveActiveFbos: number;
+          liveActiveTextures: number;
+        };
+      }).__readGpuStats = () => ({
+        ...counters,
+        liveActiveFbos: [...fbos.values()].filter((gl) => !gl.isContextLost()).length,
+        liveActiveTextures: [...texs.values()].filter((gl) => !gl.isContextLost()).length,
+      });
+      const proto = WebGL2RenderingContext.prototype;
+      const isDevice = (gl: WebGL2RenderingContext) =>
+        gl.canvas instanceof HTMLCanvasElement &&
+        Boolean(gl.canvas.closest('[data-project-slug="hybrid-graphrag-agent-platform"] [data-preview-state]'));
+
+      const origCreateFbo = proto.createFramebuffer;
+      proto.createFramebuffer = function (...args) {
+        const obj = origCreateFbo.apply(this, args);
+        if (obj && isDevice(this)) {
+          fbos.set(obj, this);
+          counters.createdFbos += 1;
+        }
+        return obj;
+      };
+      const origDeleteFbo = proto.deleteFramebuffer;
+      proto.deleteFramebuffer = function (obj) {
+        if (obj && fbos.has(obj)) {
+          fbos.delete(obj);
+          counters.deletedFbos += 1;
+        }
+        return origDeleteFbo.call(this, obj);
+      };
+      const origCreateTex = proto.createTexture;
+      proto.createTexture = function (...args) {
+        const obj = origCreateTex.apply(this, args);
+        if (obj && isDevice(this)) {
+          texs.set(obj, this);
+          counters.createdTextures += 1;
+        }
+        return obj;
+      };
+      const origDeleteTex = proto.deleteTexture;
+      proto.deleteTexture = function (obj) {
+        if (obj && texs.has(obj)) {
+          texs.delete(obj);
+          counters.deletedTextures += 1;
+        }
+        return origDeleteTex.call(this, obj);
+      };
+    });
+
+    const graph = preview(page, 'hybrid-graphrag-agent-platform');
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await graph.center();
+    await graph.ready();
+
+    const readStats = () =>
+      page.evaluate(() =>
+        (window as unknown as {
+          __readGpuStats: () => {
+            createdFbos: number;
+            deletedFbos: number;
+            createdTextures: number;
+            deletedTextures: number;
+            liveActiveFbos: number;
+            liveActiveTextures: number;
+          };
+        }).__readGpuStats()
+      );
+
+    // 10 scroll round-trips must explicitly dispose both shadow FBOs (>=2/cycle) and
+    // shadow+screen textures (>=3/cycle), leaving 0 resources on any active WebGL context!
+    for (let i = 0; i < 10; i++) {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await graph.poster();
+      const statsOff = await readStats();
+      expect(statsOff.deletedFbos, `cycle ${i} both shadow FBOs disposed`).toBeGreaterThanOrEqual(2 * (i + 1));
+      expect(statsOff.deletedTextures, `cycle ${i} shadow + screen textures disposed`).toBeGreaterThanOrEqual(
+        3 * (i + 1)
+      );
+      expect(statsOff.liveActiveFbos, `cycle ${i} zero active FBOs`).toBe(0);
+      expect(statsOff.liveActiveTextures, `cycle ${i} zero active textures`).toBe(0);
+
+      await graph.center();
+      await graph.ready();
+    }
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await graph.poster();
+    const finalStats = await readStats();
+    expect(finalStats.deletedFbos).toBeGreaterThanOrEqual(22);
+    expect(finalStats.deletedTextures).toBeGreaterThanOrEqual(33);
+    expect(finalStats.liveActiveFbos).toBe(0);
+    expect(finalStats.liveActiveTextures).toBe(0);
+  });
+
+  test('Phase 8 keeps zero horizontal overflow before scrolling to previews', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    for (const width of [320, 360, 375, 390, 768, 1024, 1280, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 840 });
+      for (const fontScale of width === 320 || width === 390 || width === 1366 ? [100, 150, 200] : [100]) {
+        await page.evaluate((s) => {
+          document.documentElement.style.fontSize = `${s}%`;
+        }, fontScale);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow, `${width}px @ ${fontScale}% overflow`).toBeLessThanOrEqual(0);
+      }
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '100%';
+      });
+    }
+  });
+
+  for (const slug of ['hybrid-graphrag-agent-platform', 'glasses-ecommerce', 'reactivities']) {
+    test(`Phase 8 live 3D horizontal overflow across widths and font scales — ${slug}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
+      await page.goto('/', { waitUntil: 'networkidle' });
+      const card = preview(page, slug);
+      for (const width of [320, 359, 360, 375, 390, 768, 1024, 1280, 1366, 1920]) {
+        await page.setViewportSize({ width, height: 840 });
+        for (const scale of [320, 390, 1366].includes(width) ? [100, 125, 150, 200, 100] : [100]) {
+          await test.step(`${width}px / ${scale}%`, async () => {
+            await page.evaluate(s => { document.documentElement.style.fontSize = s + '%'; }, scale);
+            await card.center();
+            const fits = await card.stage.evaluate(el => el.getBoundingClientRect().width >= 312);
+            if (fits) {
+              await card.ready();
+              await expect(card.stage.locator('canvas')).toHaveCount(1);
+            } else {
+              await card.poster();
+            }
+            await expect(card.stage).toBeInViewport();
+            const geometry = await card.stage.evaluate(el => {
+              const stage = el.getBoundingClientRect();
+              const canvas = el.querySelector('canvas')?.getBoundingClientRect();
+              const text = el.closest('article')!.children[1].getBoundingClientRect();
+              const bounds = canvas ?? stage;
+              return {
+                overflow: document.documentElement.scrollWidth - innerWidth,
+                hasCanvas: !!canvas,
+                width: bounds.width,
+                height: bounds.height,
+                stageLeft: stage.left,
+                stageRight: stage.right,
+                expandedLaptop: el.getAttribute('data-device') === 'laptop' && bounds.width > stage.width + 1,
+                left: bounds.left,
+                right: bounds.right,
+                bottomDrift: bounds.bottom - stage.bottom,
+                textOverlap: Math.min(bounds.right, text.right) - Math.max(bounds.left, text.left) > 1 &&
+                  Math.min(bounds.bottom, text.bottom) - Math.max(bounds.top, text.top) > 1,
+              };
+            });
+            expect(geometry.hasCanvas).toBe(fits);
+            expect(geometry.width).toBeGreaterThan(0);
+            expect(geometry.stageLeft).toBeGreaterThanOrEqual(0);
+            expect(geometry.stageRight).toBeLessThanOrEqual(width);
+            // Desktop intentionally expands the transparent surface to 106–120%.
+            // Check the projected chassis at all sampled poses, including extreme tilts.
+            if (geometry.expandedLaptop) {
+              const box = await projectLaptopEnvelope(geometry.width, geometry.height);
+              expect(geometry.left + box.x).toBeGreaterThanOrEqual(0);
+              expect(geometry.left + box.x + box.w).toBeLessThanOrEqual(width);
+            } else {
+              expect(geometry.left).toBeGreaterThanOrEqual(0);
+              expect(geometry.right).toBeLessThanOrEqual(width);
+            }
+            expect(geometry.bottomDrift).toBeLessThanOrEqual(1);
+            expect(geometry.textOverlap).toBe(false);
+            expect(geometry.overflow).toBeLessThanOrEqual(0);
+          });
+        }
+      }
+    });
+  }
+
+  test('Phase 8 keeps zero Axe violations with live 3D in dark and light themes', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 840 });
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    for (const scheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await preview(page, 'hybrid-graphrag-agent-platform').center();
+      await preview(page, 'hybrid-graphrag-agent-platform').ready();
+      const results = await new AxeBuilder({ page }).include('#projects').analyze();
+      expect(results.violations, `Axe #projects ${scheme}`).toEqual([]);
+    }
+  });
+
+  test('Phase 8 desktop decorative bleed keeps zero text-column overlap and unclipped focus rings across breakpoints', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' });
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    for (const width of [1024, 1280, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 840 });
+      for (const slug of ['hybrid-graphrag-agent-platform', 'glasses-ecommerce', 'reactivities']) {
+        const article = page.locator(`#projects article[data-project-slug="${slug}"]`);
+        await article.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        const stage = preview(page, slug);
+        await stage.ready();
+        const geom = await article.evaluate((art) => {
+          const canvas = art.querySelector('canvas')!;
+          const h3 = art.querySelector('h3')!;
+          const link = art.querySelector('a')!;
+          const cr = canvas.getBoundingClientRect();
+          const tr = h3.getBoundingClientRect();
+          const lr = link.getBoundingClientRect();
+          const overlapX = Math.min(cr.right, tr.right) - Math.max(cr.left, tr.left);
+          const overlapY = Math.min(cr.bottom, tr.bottom) - Math.max(cr.top, tr.top);
+          return {
+            overlapsText: overlapX > 1 && overlapY > 1,
+            linkLeft: lr.left,
+            linkRight: lr.right,
+            innerWidth: window.innerWidth,
+          };
+        });
+        expect(geom.overlapsText, `${slug} at ${width}px must not overlap text`).toBe(false);
+        expect(geom.linkLeft, `${slug} focus ring left edge`).toBeGreaterThanOrEqual(4);
+        expect(geom.linkRight, `${slug} focus ring right edge`).toBeLessThanOrEqual(geom.innerWidth - 4);
+      }
+    }
   });
 
   test('Glasses renders independently of storefront poster and falls back cleanly when both fail', async ({

@@ -35,7 +35,7 @@ export function deviceRequests(page: Page) {
   return { chunks, requested };
 }
 
-type Probe = { frames: number; contexts: Set<WebGL2RenderingContext> };
+type Probe = { frames: number; frameTimes: number[]; contexts: Set<WebGL2RenderingContext> };
 declare global {
   interface Window {
     previewProbe: Probe;
@@ -46,7 +46,8 @@ declare global {
 // Observe the project under test independently of the Hero and adjacent cards.
 export async function watchDevice(page: Page, selector = '[data-project-slug="hybrid-graphrag-agent-platform"]') {
   await page.addInitScript(scope => {
-    const probe = window.previewProbe = { frames: 0, contexts: new Set<WebGL2RenderingContext>() };
+    const probe: Probe = { frames: 0, frameTimes: [], contexts: new Set<WebGL2RenderingContext>() };
+    window.previewProbe = probe;
     const original = WebGL2RenderingContext.prototype.drawElements;
     let previous = -1;
     WebGL2RenderingContext.prototype.drawElements = function (...args) {
@@ -54,7 +55,10 @@ export async function watchDevice(page: Page, selector = '[data-project-slug="hy
       if (canvas instanceof HTMLCanvasElement && canvas.closest(scope + ' [data-preview-state]')) {
         probe.contexts.add(this);
         const time = Number(document.timeline.currentTime);
-        if (time !== previous) probe.frames++;
+        if (time !== previous) {
+          probe.frames++;
+          probe.frameTimes.push(time);
+        }
         previous = time;
       }
       return original.apply(this, args);

@@ -94,5 +94,11 @@ test.describe('GraphRAG static preview', () => {
     await page.waitForLoadState('networkidle');
     await expect(stage.locator('canvas')).toHaveCount(0);
     await expect(stage).toHaveAttribute('data-preview-state', 'poster');
+    expect(await stage.locator('img').evaluate((im: HTMLImageElement) => {
+      for (let el: HTMLElement | null = im; el; el = el.parentElement) {
+        if (getComputedStyle(el).opacity === '0') return false;
+      }
+      return true;
+    })).toBe(true);
   });
 });

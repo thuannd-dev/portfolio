@@ -1,28 +1,19 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import sharp from 'sharp';
 import { deviceRequests, preview, watchDevice } from './helpers/project-preview';
+import { measureGlassesScreens, measureReactivitiesScreen } from './helpers/device-screen-projection';
 
 test.use({ viewport: { width: 1366, height: 840 }, reducedMotion: 'no-preference', colorScheme: 'light' });
 const phoneModel = '**/models/portfolio/iphone-11.glb';
 const glasses = 'glasses-ecommerce';
 const phone = (page: Page) => preview(page, glasses);
 
-async function pixels(canvas: Locator) {
-  const shot = await canvas.screenshot({ animations: 'disabled' });
-  const { data, info } = await sharp(shot).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  return (x: number, y: number, w: number, h: number, match: (r: number, g: number, b: number) => boolean) => {
-    let count = 0;
-    for (let row = Math.floor(y * info.height); row < (y + h) * info.height; row++) {
-      for (let col = Math.floor(x * info.width); col < (x + w) * info.width; col++) {
-        const i = (row * info.width + col) * info.channels;
-        if (match(data[i], data[i + 1], data[i + 2])) count++;
-      }
-    }
-    return count;
-  };
+async function expectGlassesScreens(canvas: Locator) {
+  await expect
+    .poll(() => measureGlassesScreens(canvas), { timeout: 10000 })
+    .toEqual({ photo: true, tryOn: true, paper: true, choices: [true, true, true] });
 }
 
-test('one Glasses canvas displays the product on the left and three lens choices on the right', async ({ page }) => {
+test('one Glasses canvas displays both screens on desktop and 390px mobile, falling back only at 320px', async ({ page }) => {
   const { requested } = deviceRequests(page);
   const pair = phone(page);
   await page.goto('/', { waitUntil: 'networkidle' });
@@ -36,18 +27,17 @@ test('one Glasses canvas displays the product on the left and three lens choices
   for (const url of ['/models/portfolio/iphone-11.glb', '/images/devices/glasses-product.webp', '/images/devices/glasses-lenses.webp']) {
     expect(requested.has(url), url).toBe(true);
   }
-  const dark = (r: number, g: number, b: number) => Math.max(r, g, b) < 80;
-  const white = (r: number, g: number, b: number) => Math.min(r, g, b) > 210;
-  await expect.poll(async () => {
-    const count = await pixels(canvas);
-    return {
-      photo: count(.30, .32, .09, .095, (r, g, b) => r < 150 && g > r + 5 && b > r + 3) > 60,
-      tryOn: count(.329, .50, .07, .055, dark) > 75,
-      paper: count(.615, .32, .08, .55, white) > 4000,
-      choices: [.645, .735, .82].map(y => count(.545, y, .058, .063, dark) > 35),
-    };
-  }, { timeout: 10000 }).toEqual({ photo: true, tryOn: true, paper: true, choices: [true, true, true] });
+  await expectGlassesScreens(canvas);
+
+  // Phase 8 portrait 4:5 mobile stage keeps real 3D dual iPhones at 390px.
   await page.setViewportSize({ width: 390, height: 844 });
+  await pair.center();
+  await pair.ready();
+  await expect(canvas).toHaveCount(1);
+  await expectGlassesScreens(canvas);
+
+  // Ultra-narrow 320px falls back cleanly to static poster and restores 3D on desktop.
+  await page.setViewportSize({ width: 320, height: 568 });
   await pair.center();
   await pair.poster();
   await page.setViewportSize({ width: 1366, height: 840 });
@@ -89,16 +79,14 @@ test('the phone entrance cannot intercept a pointer click on the case study', as
   await expect(page).toHaveURL(/\/projects\/glasses-ecommerce$/);
 });
 
-test('a narrow phone preview stays static and requests neither mobile image nor phone model', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test('an ultra-narrow 320px phone preview stays static and requests neither mobile image nor phone model', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
   const { requested } = deviceRequests(page);
   const pair = phone(page);
   await page.goto('/', { waitUntil: 'networkidle' });
   await pair.center();
   await pair.poster();
   await expect(pair.stage.locator('img')).toHaveAttribute('srcset', /glasses-ecommerce-preview/);
-  await preview(page, 'reactivities').center();
-  await preview(page, 'reactivities').ready();
   expect([...requested].filter(x => x.includes('iphone') || x.includes('/images/devices/'))).toEqual([]);
 });
 
@@ -115,14 +103,7 @@ test('both laptop previews use one validated model and preserve their own screen
   await feed.ready();
   await graph.poster();
   await page.emulateMedia({ colorScheme: 'dark' });
-  const feedPixels = async () => {
-    const count = await pixels(feed.stage.locator('canvas'));
-    return {
-      banner: count(.25, .15, .50, .06, (r, g, b) => b > 95 && b > r + 60) > 1000,
-      feed: count(.26, .25, .34, .37, (r, g, b) => Math.min(r, g, b) > 210) > 14000,
-      calendar: count(.65, .48, .10, .19, (r, g, b) => r > 180 && g > 170 && b < 155) > 6,
-    };
-  };
+  const feedPixels = () => measureReactivitiesScreen(feed.stage.locator('canvas'));
   await expect.poll(feedPixels, { timeout: 10000 }).toEqual({ banner: true, feed: true, calendar: true });
   await graph.center();
   await graph.ready();
@@ -170,17 +151,19 @@ test('Study-Hub keeps the entire grading illustration without WebGL or motion on
     const score = page.locator('#projects [data-device="scorecard"]');
     await score.scrollIntoViewIfNeeded();
     await expect(score.locator('canvas')).toHaveCount(0);
+    await expect(score.locator('svg[aria-hidden="true"], [aria-hidden="true"] svg')).toHaveCount(1);
     const img = score.locator('img');
     await img.evaluate((i: HTMLImageElement) => i.decode());
     await expect(img).toHaveCSS('object-fit', 'contain');
     await expect(img).toHaveAttribute('srcset', /studyhub-grading\.png/);
     await score.hover();
-    await expect(score.locator(':scope > div')).toHaveCSS('transform', 'none');
-    await expect(score.getByText('Exam Grading Example')).toBeVisible();
-    await expect(score.locator('xpath=ancestor::a')).toHaveAttribute('href', '/projects/study-hub');
+    await expect(score.locator(':scope > div').nth(1)).toHaveCSS('transform', 'none');
+    const link = score.locator('xpath=ancestor::a');
+    await expect(link).toHaveAttribute('href', '/projects/study-hub');
+    await expect(link).toHaveAccessibleName(/Exam Grading Example/);
   }
   expect([...requested]).toEqual([]);
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'no-preference' });
-  await expect(page.locator('#projects [data-device="scorecard"] > div')).toHaveCSS('transform', 'none');
+  await expect(page.locator('#projects [data-device="scorecard"] > div').nth(1)).toHaveCSS('transform', 'none');
   await expect(page.locator('#projects canvas')).toHaveCount(0);
 });
