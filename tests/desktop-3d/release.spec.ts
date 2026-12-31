@@ -1,5 +1,6 @@
 import { chromium, expect, test } from '@playwright/test';
 import {
+  emulateCapableDesktopHardware,
   installRetentionProbe,
   PROJECT_3D_SLUGS,
   waitForSettled3D,
@@ -15,6 +16,7 @@ test.use({
 test('reduced motion, forced colors, and Save-Data release all 3 scenes to 0 contexts and re-enable only eligible cards', async ({
   page,
 }) => {
+  await emulateCapableDesktopHardware(page);
   await page.addInitScript(() => {
     const conn = Object.assign(new EventTarget(), { saveData: false });
     Object.defineProperty(navigator, 'connection', { value: conn, configurable: true });
@@ -69,6 +71,7 @@ test('reduced motion, forced colors, and Save-Data release all 3 scenes to 0 con
 test('background tab, pagehide, and Next navigation unmount release all 3 scenes to 0 contexts', async ({
   page,
 }) => {
+  await emulateCapableDesktopHardware(page);
   await page.addInitScript(() => {
     let hidden = false;
     Object.defineProperty(document, 'hidden', { get: () => hidden, configurable: true });
@@ -138,6 +141,7 @@ test('real Chromium BFCache releases all 3 desktop scenes on leave, restores sam
       reducedMotion: 'no-preference',
       colorScheme: 'light',
     });
+    await emulateCapableDesktopHardware(page);
     await page.addInitScript(() => {
       const id = crypto.randomUUID();
       window.addEventListener('pageshow', (event) => {

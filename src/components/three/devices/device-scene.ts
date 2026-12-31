@@ -10,6 +10,7 @@ import {
 } from './device-framing';
 import { clampElapsedSeconds, tiltAxis } from './device-motion';
 import { createContactShadow } from './device-shadow';
+import type { ContextSlotReservation } from './preview-policy';
 import { previewRuntime } from './preview-runtime';
 
 export type DeviceFailureReason = 'error' | 'context-lost';
@@ -22,6 +23,7 @@ interface DeviceOptions {
   signal: AbortSignal;
   opened: boolean;
   filterMode?: TextureFilterMode;
+  onSlotWaitChange?: (waiting: boolean) => void;
   onReady: () => void;
   onOpeningComplete: () => void;
   onFailure: (reason?: DeviceFailureReason) => void;
@@ -38,22 +40,64 @@ export async function createDeviceScene({
   signal,
   opened,
   filterMode = 'anisotropic-mipmap',
+  onSlotWaitChange,
   onReady,
   onOpeningComplete,
   onFailure,
 }: DeviceOptions) {
   signal.throwIfAborted();
 
-  const hasContextSlot = await previewRuntime.waitForContextSlot(signal);
-  if (!hasContextSlot || signal.aborted) {
-    if (!signal.aborted) throw new Error('WebGL context budget busy');
-    return undefined;
+  let acquiredContext: WebGL2RenderingContext | undefined;
+
+  while (!signal.aborted) {
+    let reservation: ContextSlotReservation | null = null;
+    onSlotWaitChange?.(true);
+    try {
+      reservation = await previewRuntime.acquireContextSlot(signal);
+    } finally {
+      onSlotWaitChange?.(false);
+    }
+
+    if (!reservation || signal.aborted) {
+      reservation?.release();
+      return undefined;
+    }
+
+    // Cheap sync validation immediately before getContext (zero await in between).
+    if (!reservation.isValid()) {
+      reservation.release();
+      continue;
+    }
+
+    let acquired: WebGL2RenderingContext | null;
+    try {
+      acquired = canvas.getContext('webgl2', { alpha: true, antialias: true });
+    } catch (error) {
+      reservation.release();
+      throw error;
+    }
+
+    if (!acquired) {
+      reservation.release();
+      throw new Error('WebGL 2 unavailable');
+    }
+
+    if (!reservation.claim(acquired)) {
+      const loseExt = !acquired.isContextLost()
+        ? acquired.getExtension('WEBGL_lose_context')
+        : null;
+      if (loseExt) loseExt.loseContext();
+      previewRuntime.abandonContext(acquired, Boolean(loseExt), reservation);
+      if (signal.aborted) return undefined;
+      continue;
+    }
+
+    acquiredContext = acquired;
+    break;
   }
 
-  const acquired = canvas.getContext('webgl2', { alpha: true, antialias: true });
-  if (!acquired) throw new Error('WebGL 2 unavailable');
-  const context: WebGL2RenderingContext = acquired;
-  previewRuntime.registerContext(context);
+  if (!acquiredContext || signal.aborted) return undefined;
+  const context: WebGL2RenderingContext = acquiredContext;
 
   let disposed = false;
   let raf = 0;

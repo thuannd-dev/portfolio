@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  emulateCapableDesktopHardware,
   installRetentionProbe,
   PROJECT_3D_SLUGS,
   waitForSettled3D,
@@ -15,6 +16,7 @@ test.use({
 test('desktop retention pauses below 25%, resumes mid-opening without hidden-time jump, and never replays completed opening', async ({
   page,
 }) => {
+  await emulateCapableDesktopHardware(page);
   const probe = await installRetentionProbe(page);
   try {
     await page.goto('/', { waitUntil: 'networkidle' });
@@ -93,6 +95,7 @@ test('desktop retention pauses below 25%, resumes mid-opening without hidden-tim
 test('tall card uses 10% threshold on short desktop viewport; all 3 offscreen scenes do 0 draws for 1100ms with mouse motion, then tilt on return', async ({
   page,
 }) => {
+  await emulateCapableDesktopHardware(page);
   const probe = await installRetentionProbe(page);
   try {
     // 1. Short desktop viewport (1366x420) where Glasses (620px) exceeds 80% of 420px (336px) -> 10% threshold.

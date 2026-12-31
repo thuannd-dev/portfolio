@@ -398,10 +398,327 @@ describe('Shared preview runtime coordinator (8.3.1)', () => {
     runtime.releaseContext(fakeCtx, true); // draining, not lost yet -> live count still 2 == limit 2
     assert.equal(runtime.getLiveContextCount(), 2);
 
-    const waitPromise = runtime.waitForContextSlot(new AbortController().signal);
+    const waitPromise = runtime.acquireContextSlot(new AbortController().signal);
     lost = true;
     for (const fn of listeners) fn();
-    assert.equal(await waitPromise, true);
+    const reservation = await waitPromise;
+    assert.ok(reservation && reservation.isValid());
+    assert.equal(runtime.getReservedSlotCount(), 1);
     assert.equal(runtime.getLiveContextCount(), 1);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+    reservation.release();
+    assert.equal(runtime.getReservedSlotCount(), 0);
+  });
+});
+
+function createTrackedFakeContext() {
+  let lost = false;
+  const listeners = new Set();
+  return {
+    ctx: {
+      isContextLost: () => lost,
+      canvas: {
+        addEventListener(_type, fn) {
+          listeners.add(fn);
+        },
+      },
+    },
+    lose() {
+      if (lost) return;
+      lost = true;
+      for (const fn of [...listeners]) {
+        listeners.delete(fn);
+        fn();
+      }
+    },
+  };
+}
+
+const flushMacrotask = () => new Promise((r) => setTimeout(r, 20));
+
+describe('WebGL context slot reservation, limit downgrade convergence & Home session lock (8.3.1)', () => {
+  it('strictly wakes 1 FIFO waiter per freed slot without oversubscribing active + draining + reserved', async () => {
+    const pool = createPreviewPool(2);
+    const runtime = createPreviewCoordinator(pool);
+    const d1 = createTrackedFakeContext();
+    const d2 = createTrackedFakeContext();
+    runtime.registerContext(d1.ctx);
+    runtime.registerContext(d2.ctx);
+    runtime.releaseContext(d1.ctx, true);
+    runtime.releaseContext(d2.ctx, true);
+    assert.equal(runtime.getDrainingContextCount(), 2);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+
+    let r1 = null;
+    let r2 = null;
+    const p1 = runtime.acquireContextSlot(new AbortController().signal).then((res) => {
+      r1 = res;
+      return res;
+    });
+    const p2 = runtime.acquireContextSlot(new AbortController().signal).then((res) => {
+      r2 = res;
+      return res;
+    });
+
+    // Free only d1 -> ONLY waiter 1 wakes with a sync reservation; waiter 2 remains pending.
+    d1.lose();
+    await flushMacrotask();
+    assert.ok(r1 && r1.isValid());
+    assert.equal(r2, null);
+    assert.equal(runtime.getDrainingContextCount(), 1);
+    assert.equal(runtime.getReservedSlotCount(), 1);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+
+    // Waiter 1 claims its real context -> total remains 2, waiter 2 still pending.
+    const n1 = createTrackedFakeContext();
+    assert.equal(r1.claim(n1.ctx), true);
+    await flushMacrotask();
+    assert.equal(r2, null);
+    assert.equal(runtime.getActiveContextCount(), 1);
+    assert.equal(runtime.getDrainingContextCount(), 1);
+    assert.equal(runtime.getReservedSlotCount(), 0);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+
+    // Free d2 -> waiter 2 wakes now and claims cleanly.
+    d2.lose();
+    await p1;
+    await p2;
+    assert.ok(r2 && r2.isValid());
+    const n2 = createTrackedFakeContext();
+    assert.equal(r2.claim(n2.ctx), true);
+    assert.equal(runtime.getActiveContextCount(), 2);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+  });
+
+  it('wakes the second waiter immediately when the first waiter aborts after wakeup or releases idempotently', async () => {
+    const pool = createPreviewPool(2);
+    const runtime = createPreviewCoordinator(pool);
+    const d1 = createTrackedFakeContext();
+    const d2 = createTrackedFakeContext();
+    runtime.registerContext(d1.ctx);
+    runtime.registerContext(d2.ctx);
+    runtime.releaseContext(d1.ctx, true);
+    runtime.releaseContext(d2.ctx, true);
+
+    // Case A: abort waiter 1 in the same tick right after d1 wakes it (before claim).
+    const ac1 = new AbortController();
+    let r2 = null;
+    const p1 = runtime.acquireContextSlot(ac1.signal);
+    const p2 = runtime.acquireContextSlot(new AbortController().signal).then((res) => {
+      r2 = res;
+      return res;
+    });
+
+    d1.lose();
+    ac1.abort();
+    await flushMacrotask();
+    const res1 = await p1;
+    assert.ok(res1 && !res1.isValid());
+    assert.equal(res1.claim(createTrackedFakeContext().ctx), false);
+    assert.ok(r2 && r2.isValid());
+    assert.equal(runtime.getReservedSlotCount(), 1);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+
+    // Case B: idempotent double-release of r2 wakes waiter 3 exactly once (simulating getContext null/throw).
+    let r3 = null;
+    const p3 = runtime.acquireContextSlot(new AbortController().signal).then((res) => {
+      r3 = res;
+      return res;
+    });
+    r2.release();
+    r2.release();
+    await flushMacrotask();
+    await p2;
+    await p3;
+    assert.ok(r3 && r3.isValid());
+    assert.equal(runtime.getReservedSlotCount(), 1);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+    r3.release();
+    d2.lose();
+    assert.equal(runtime.getTotalBudgetUsage(), 0);
+  });
+
+  it('converges safely on limit downgrade 3 -> 2 while 3 active contexts drain asynchronously with zero new allocations', async () => {
+    const fakeMedia = createFakeMediaQuery(true);
+    const pool = createPreviewPool(2);
+    const runtime = createPreviewCoordinator(pool, {
+      buildMode: 'auto',
+      matchMedia: () => fakeMedia.query,
+      getHardware: () => ({ deviceMemory: 8, hardwareConcurrency: 8 }),
+    });
+
+    const contexts = [];
+    const cards = ['a', 'b', 'c'].map(() => {
+      let ownCtx = null;
+      const req = runtime.pool((granted) => {
+        if (!granted && ownCtx) {
+          // Simulate async GPU context loss when revoked by downgrade.
+          runtime.releaseContext(ownCtx.ctx, true);
+          ownCtx = null;
+        }
+      });
+      const sub = {
+        updateEligibility() {
+          req(true, true);
+        },
+        syncDevice() {},
+      };
+      const unsub = runtime.subscribe(sub);
+      return {
+        attach(tracked) {
+          ownCtx = tracked;
+          contexts.push(tracked);
+          req(true, true);
+          runtime.registerContext(tracked.ctx);
+        },
+        unsub,
+      };
+    });
+
+    assert.equal(runtime.getLimit(), 3);
+    for (const card of cards) card.attach(createTrackedFakeContext());
+    assert.equal(runtime.getActiveContextCount(), 3);
+    assert.equal(runtime.getDrainingContextCount(), 0);
+    assert.equal(runtime.getReservedSlotCount(), 0);
+
+    // Downgrade limit 3 -> 2 while GPU delays context loss on the revoked 3rd scene.
+    let allocatedAfterDowngrade = 0;
+    const waiterPromise = runtime.acquireContextSlot(new AbortController().signal).then((res) => {
+      if (res) allocatedAfterDowngrade += 1;
+      return res;
+    });
+
+    fakeMedia.setMatches(false);
+    await flushMacrotask();
+    assert.equal(runtime.getLimit(), 2);
+    assert.equal(runtime.getActiveContextCount(), 2);
+    assert.equal(runtime.getDrainingContextCount(), 1);
+    assert.equal(runtime.getReservedSlotCount(), 0);
+    assert.equal(runtime.getTotalBudgetUsage(), 3);
+    assert.equal(allocatedAfterDowngrade, 0);
+
+    // Once the draining context finishes losing, total converges to 2 (still == limit, so still 0 new allocations).
+    contexts[2].lose();
+    await flushMacrotask();
+    assert.equal(runtime.getActiveContextCount(), 2);
+    assert.equal(runtime.getDrainingContextCount(), 0);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+    assert.equal(allocatedAfterDowngrade, 0);
+
+    // Only when one active context releases below limit (1 < 2) does the waiter receive 1 reservation.
+    contexts[0].lose();
+    runtime.releaseContext(contexts[0].ctx, false);
+    const grantedWaiter = await waiterPromise;
+    assert.ok(grantedWaiter && grantedWaiter.isValid());
+    assert.equal(allocatedAfterDowngrade, 1);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+
+    grantedWaiter.release();
+    contexts[1].lose();
+    runtime.releaseContext(contexts[1].ctx, false);
+    for (const card of cards) card.unsub();
+  });
+
+  it('invalidates excess unclaimed reservations on limit drop and tracks abandoned contexts while draining', async () => {
+    const pool = createPreviewPool(3);
+    const runtime = createPreviewCoordinator(pool);
+    const active1 = createTrackedFakeContext();
+    const draining1 = createTrackedFakeContext();
+    runtime.registerContext(active1.ctx);
+    runtime.registerContext(draining1.ctx);
+    runtime.releaseContext(draining1.ctx, true);
+
+    const res = await runtime.acquireContextSlot(new AbortController().signal);
+    assert.ok(res && res.isValid());
+    assert.equal(runtime.getReservedSlotCount(), 1);
+    assert.equal(runtime.getTotalBudgetUsage(), 3);
+
+    // Dropping pool limit 3 -> 2 immediately invalidates the unclaimed reservation.
+    pool.setLimit(2);
+    assert.equal(res.isValid(), false);
+    assert.equal(res.claim(createTrackedFakeContext().ctx), false);
+    assert.equal(runtime.getReservedSlotCount(), 0);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+
+    // abandonContext() keeps an asynchronously-losing unclaimed context in drainingContexts
+    // BEFORE releasing reservation so queued waiters never wake prematurely.
+    draining1.lose(); // total drops to 1 < 2
+    const res2 = await runtime.acquireContextSlot(new AbortController().signal);
+    assert.ok(res2 && res2.isValid());
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+
+    let prematureWake = false;
+    const queued = runtime.acquireContextSlot(new AbortController().signal).then((r) => {
+      if (r) prematureWake = true;
+      return r;
+    });
+
+    const abandoned = createTrackedFakeContext();
+    runtime.abandonContext(abandoned.ctx, true, res2);
+    await flushMacrotask();
+    assert.equal(runtime.getDrainingContextCount(), 1);
+    assert.equal(runtime.getReservedSlotCount(), 0);
+    assert.equal(runtime.getTotalBudgetUsage(), 2);
+    assert.equal(prematureWake, false);
+
+    // Once the abandoned context actually loses, the queued waiter wakes cleanly.
+    abandoned.lose();
+    const woke = await queued;
+    assert.ok(woke && woke.isValid());
+    assert.equal(prematureWake, true);
+    woke.release();
+    active1.lose();
+    runtime.releaseContext(active1.ctx, false);
+  });
+
+  it('preserves economy lock across full subscribe teardown/re-subscribe on same Home and resets when session unmounts', () => {
+    const fakeMedia = createFakeMediaQuery(true);
+    const runtime = createPreviewCoordinator(createPreviewPool(2), {
+      buildMode: 'auto',
+      matchMedia: () => fakeMedia.query,
+      getHardware: () => ({ deviceMemory: 8, hardwareConcurrency: 8 }),
+    });
+
+    // Simulate 3 mounted DeviceStage instances on Home.
+    const releaseSessions = [runtime.retainSession(), runtime.retainSession(), runtime.retainSession()];
+    const unsubs = [
+      runtime.subscribe({ updateEligibility() {}, syncDevice() {} }),
+      runtime.subscribe({ updateEligibility() {}, syncDevice() {} }),
+      runtime.subscribe({ updateEligibility() {}, syncDevice() {} }),
+    ];
+
+    assert.equal(runtime.getMode(), 'desktop');
+    assert.equal(runtime.getLimit(), 3);
+
+    // Context loss while holding 3 locks economy.
+    runtime.lockEconomy();
+    assert.equal(runtime.isEconomyLocked(), true);
+    assert.equal(runtime.getMode(), 'economy');
+    assert.equal(runtime.getLimit(), 2);
+
+    // Toggle prefers-reduced-motion: ALL subscribers unsubscribe, then 2 re-subscribe on SAME Home.
+    for (const unsub of unsubs) unsub();
+    assert.equal(fakeMedia.stats().activeListeners, 0);
+    assert.equal(runtime.isEconomyLocked(), true);
+
+    const resub1 = runtime.subscribe({ updateEligibility() {}, syncDevice() {} });
+    const resub2 = runtime.subscribe({ updateEligibility() {}, syncDevice() {} });
+    assert.equal(runtime.isEconomyLocked(), true);
+    assert.equal(runtime.getMode(), 'economy');
+    assert.equal(runtime.getLimit(), 2);
+
+    // Leave Home -> all session mounts unmount -> economy lock resets cleanly.
+    resub1();
+    resub2();
+    for (const rel of releaseSessions) rel();
+    assert.equal(runtime.isEconomyLocked(), false);
+
+    // Return to Home -> fresh mount gets desktop retention limit 3 again.
+    const freshSession = runtime.retainSession();
+    const freshSub = runtime.subscribe({ updateEligibility() {}, syncDevice() {} });
+    assert.equal(runtime.getMode(), 'desktop');
+    assert.equal(runtime.getLimit(), 3);
+    freshSub();
+    freshSession();
   });
 });

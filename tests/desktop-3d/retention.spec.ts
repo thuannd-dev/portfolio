@@ -5,7 +5,8 @@ import {
   measureReactivitiesScreen,
 } from '../e2e/helpers/device-screen-projection';
 import {
-  assertCanvasNonBlank,
+  assertProjectCanvasRendered,
+  emulateCapableDesktopHardware,
   installRetentionProbe,
   PROJECT_3D_SLUGS,
   waitForSettled3D,
@@ -49,16 +50,25 @@ test('real desktop host signals qualify for desktop retention and open all three
     }
 
     const snap = await probe.snapshot();
-    // On a capable host (deviceMemory >= 4 or omitted, hardwareConcurrency >= 4), all 3 stay live simultaneously.
+    // Native environment check (works both locally and on CI without hardware overrides):
+    // capable hosts must retain all 3 scenes; weak hosts (<4 cores or <4 GiB) must use economy
+    // and release to 0 contexts when scrolled away to Contact.
     const hostEligible =
       (signals.hardwareConcurrency === undefined || signals.hardwareConcurrency >= 4) &&
       (signals.deviceMemory === null || signals.deviceMemory >= 4);
-    if (process.env.CI && !hostEligible) {
-      expect(snap.liveProjectContexts, `Weak CI host economy fallback: ${JSON.stringify(signals)}`).toBeLessThanOrEqual(2);
+    if (!hostEligible) {
+      expect(snap.peakLiveProjectContexts, `Weak host economy cap: ${JSON.stringify(signals)}`).toBeLessThanOrEqual(2);
+      expect(snap.liveProjectContexts, `Weak host live contexts: ${JSON.stringify(signals)}`).toBeLessThanOrEqual(2);
+      await page.evaluate(() =>
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+      );
+      await expect
+        .poll(async () => (await probe.snapshot()).liveProjectContexts, { timeout: 5000 })
+        .toBe(0);
+      expect((await probe.snapshot()).projectCanvasesInDom).toBe(0);
       await probe.assertZeroErrors();
       return;
     }
-    expect(hostEligible, `Host hardware signals must qualify for desktop retention: ${JSON.stringify(signals)}`).toBe(true);
 
     expect(snap.liveProjectContexts).toBe(3);
     expect(snap.totalProjectContextsCreated).toBe(3);
@@ -116,9 +126,10 @@ test('real desktop host signals qualify for desktop retention and open all three
   }
 });
 
-test('returning from Contact (reverse) and Home (forward) keeps all 3 scenes across 1000ms RAF frames with zero poster flash or blank frames', async ({
+test('returning from Contact (reverse) and Home (forward) keeps all 3 scenes across 1000ms RAF frames with zero poster flash and rendered projected screens', async ({
   page,
 }) => {
+  await emulateCapableDesktopHardware(page);
   const probe = await installRetentionProbe(page);
   try {
     await page.goto('/', { waitUntil: 'networkidle' });
@@ -140,6 +151,31 @@ test('returning from Contact (reverse) and Home (forward) keeps all 3 scenes acr
     const requestsAfterWarm = probe.count3dRequests();
     await probe.clearMutations();
 
+    function assertRetainedFrames(
+      slug: (typeof PROJECT_3D_SLUGS)[number],
+      direction: 'reverse' | 'forward',
+      frames: Awaited<ReturnType<typeof probe.sampleReturn>>
+    ) {
+      expect(frames.length, `${slug} ${direction} return RAF count`).toBeGreaterThan(10);
+      for (const frame of frames) {
+        expect(frame.stage, `${slug} ${direction} t=${frame.t} ${frame.phase}`).toBe('ready');
+        expect(frame.canvasId, `${slug} ${direction} canvasId`).toBe(initialIds[slug].canvasId);
+        expect(frame.contextId, `${slug} ${direction} contextId`).toBe(initialIds[slug].contextId);
+        expect(frame.alive, `${slug} ${direction} alive`).toBe(true);
+        expect(frame.liveProjectContexts, `${slug} ${direction} liveContexts`).toBe(3);
+        expect(frame.poster?.opacity ?? 1, `${slug} ${direction} poster opacity`).toBeLessThanOrEqual(0.01);
+        expect(frame.loader?.opacity ?? 1, `${slug} ${direction} loader opacity`).toBeLessThanOrEqual(0.01);
+        expect(frame.device?.opacity ?? 0, `${slug} ${direction} device opacity`).toBeGreaterThanOrEqual(0.99);
+        expect(frame.canvas?.opacity ?? 0, `${slug} ${direction} canvas opacity`).toBeGreaterThanOrEqual(0.99);
+        expect(frame.canvas?.visibility, `${slug} ${direction} canvas visibility`).toBe('visible');
+        expect(frame.canvas?.display, `${slug} ${direction} canvas display`).not.toBe('none');
+        expect(frame.canvas?.width ?? 0, `${slug} ${direction} canvas css width`).toBeGreaterThanOrEqual(312);
+        expect(frame.canvas?.height ?? 0, `${slug} ${direction} canvas css height`).toBeGreaterThan(0);
+        expect(frame.canvas?.bufferWidth ?? 0, `${slug} ${direction} canvas bufferWidth`).toBeGreaterThan(0);
+        expect(frame.canvas?.bufferHeight ?? 0, `${slug} ${direction} canvas bufferHeight`).toBeGreaterThan(0);
+      }
+    }
+
     // 1. Scroll to bottom (Contact), wait 850ms, return in REVERSE order and audit every RAF for 1000ms.
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
     await page.waitForTimeout(850);
@@ -149,44 +185,38 @@ test('returning from Contact (reverse) and Home (forward) keeps all 3 scenes acr
 
     for (const slug of [...PROJECT_3D_SLUGS].reverse()) {
       const frames = await probe.sampleReturn(slug, 1000);
-      expect(frames.length, `${slug} reverse return RAF count`).toBeGreaterThan(10);
-      for (const frame of frames) {
-        expect(frame.stage, `${slug} t=${frame.t} ${frame.phase}`).toBe('ready');
-        expect(frame.canvasId, `${slug} canvasId`).toBe(initialIds[slug].canvasId);
-        expect(frame.contextId, `${slug} contextId`).toBe(initialIds[slug].contextId);
-        expect(frame.alive, `${slug} alive`).toBe(true);
-        expect(frame.liveProjectContexts, `${slug} liveContexts`).toBe(3);
-        expect(frame.poster?.opacity ?? 1, `${slug} poster opacity`).toBeLessThanOrEqual(0.01);
-        expect(frame.loader?.opacity ?? 1, `${slug} loader opacity`).toBeLessThanOrEqual(0.01);
-        expect(frame.device?.opacity ?? 0, `${slug} device opacity`).toBeGreaterThanOrEqual(0.99);
-      }
-      // Capture a short screenshot series to confirm no blank/cleared backbuffer frames on return.
-      const canvas = page.locator(`#projects article[data-project-slug="${slug}"] canvas`);
-      for (let shot = 0; shot < 3; shot++) {
-        await assertCanvasNonBlank(canvas);
-        await page.waitForTimeout(100);
-      }
+      assertRetainedFrames(slug, 'reverse', frames);
     }
 
-    // 2. Scroll to top of Home, then return in FORWARD order.
+    // 2. Scroll to top of Home, wait 450ms, return in FORWARD order and audit every RAF for 1000ms.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await page.waitForTimeout(450);
     for (const slug of PROJECT_3D_SLUGS) {
-      const frames = await probe.sampleReturn(slug, 350);
-      for (const frame of frames) {
-        expect(frame.stage, `${slug} forward t=${frame.t}`).toBe('ready');
-        expect(frame.canvasId).toBe(initialIds[slug].canvasId);
-        expect(frame.contextId).toBe(initialIds[slug].contextId);
-        expect(frame.alive).toBe(true);
-        expect(frame.poster?.opacity ?? 1).toBeLessThanOrEqual(0.01);
-        expect(frame.device?.opacity ?? 0).toBeGreaterThanOrEqual(0.99);
-      }
+      const frames = await probe.sampleReturn(slug, 1000);
+      assertRetainedFrames(slug, 'forward', frames);
+    }
+
+    // 3. Dedicated early-return visual pass (complementing sync DOM/CSS sampling, per-RAF CSS/buffer
+    // checks, and MutationObserver above): scroll away to Contact, then immediately on return
+    // (after 1 RAF without a 1000ms wait) verify projected device screens + a settled follow-up shot.
+    // Note: Playwright CDP screenshots are inherently asynchronous so they complement, rather than
+    // replace, the per-RAF DOM/CSS and MutationObserver frame checks above.
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    await page.waitForTimeout(450);
+    for (const slug of [...PROJECT_3D_SLUGS].reverse()) {
+      await page
+        .locator(`#projects article[data-project-slug="${slug}"] [data-preview-state]`)
+        .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+      await assertProjectCanvasRendered(page, slug);
+      await page.waitForTimeout(120);
+      await assertProjectCanvasRendered(page, slug);
     }
 
     const finalSnap = await probe.snapshot();
     expect(finalSnap.stageMutations, 'zero stage churn during retained return').toEqual([]);
     expect(finalSnap.canvasMutations, 'zero canvas replacements during retained return').toEqual([]);
-    expect(probe.count3dRequests(), 'zero extra 3D asset downloads').toBe(requestsAfterWarm);
+    expect(probe.count3dRequests(), 'zero extra 3D asset/chunk/wasm downloads').toBe(requestsAfterWarm);
     await probe.assertZeroErrors();
   } finally {
     await probe.cleanup();
@@ -196,6 +226,7 @@ test('returning from Contact (reverse) and Home (forward) keeps all 3 scenes acr
 test('10 instant and mouse-wheel cycles across all 3 cards preserve exact context IDs with zero new grants or asset fetches', async ({
   page,
 }) => {
+  await emulateCapableDesktopHardware(page);
   const probe = await installRetentionProbe(page);
   try {
     await page.goto('/', { waitUntil: 'networkidle' });
@@ -256,10 +287,7 @@ test('10 instant and mouse-wheel cycles across all 3 cards preserve exact contex
 test('explicitly capable desktop hardware signals (8 GiB / 8 cores) retain all 3 scenes on return', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'deviceMemory', { value: 8, configurable: true });
-    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true });
-  });
+  await emulateCapableDesktopHardware(page);
   const probe = await installRetentionProbe(page);
   try {
     await page.goto('/', { waitUntil: 'networkidle' });
@@ -274,5 +302,77 @@ test('explicitly capable desktop hardware signals (8 GiB / 8 cores) retain all 3
     await probe.assertZeroErrors();
   } finally {
     await probe.cleanup();
+  }
+});
+
+test('canvas rendered detector passes when healthy, rejects opacity-0 and transparent cleared canvas for exact reasons, and passes again once restored', async ({
+  browser,
+  baseURL,
+}) => {
+  const ctx = await browser.newContext({
+    baseURL,
+    viewport: { width: 1366, height: 840 },
+    deviceScaleFactor: 1,
+    reducedMotion: 'no-preference',
+    colorScheme: 'light',
+  });
+  await emulateCapableDesktopHardware(ctx);
+  try {
+    const page = await ctx.newPage();
+    const probe = await installRetentionProbe(page);
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await waitForSettled3D(page, 'reactivities', 1750);
+
+    // Ensure the scene is completely idle at rest before mutating.
+    const drawsIdleStart = (await probe.snapshot()).contextsBySlug['reactivities'][0].drawCalls;
+    await page.waitForTimeout(250);
+    expect((await probe.snapshot()).contextsBySlug['reactivities'][0].drawCalls).toBe(drawsIdleStart);
+
+    // 1. Healthy baseline -> PASS.
+    await assertProjectCanvasRendered(page, 'reactivities');
+
+    // 2. Mutation A: canvas.style.opacity = '0' -> FAIL on [canvas opacity] AND pixel detector alone rejects it.
+    const canvas = page.locator('#projects article[data-project-slug="reactivities"] canvas');
+    await canvas.evaluate((el) => {
+      (el as HTMLCanvasElement).style.opacity = '0';
+    });
+    await expect(assertProjectCanvasRendered(page, 'reactivities')).rejects.toThrow(/\[canvas opacity\]/i);
+    const hiddenScreen = await measureReactivitiesScreen(canvas);
+    expect(hiddenScreen.banner && hiddenScreen.calendar, JSON.stringify(hiddenScreen)).toBe(false);
+
+    // Restore opacity -> PASS.
+    await canvas.evaluate((el) => {
+      (el as HTMLCanvasElement).style.opacity = '';
+    });
+    await assertProjectCanvasRendered(page, 'reactivities');
+
+    // 3. Mutation B: transparent cleared WebGL drawing buffer with opacity: 1 and intact size -> FAIL on [screen projection].
+    const drawsBeforeClear = (await probe.snapshot()).contextsBySlug['reactivities'][0].drawCalls;
+    expect(await probe.clearCardCanvasTransparent('reactivities')).toBe(true);
+    expect((await probe.snapshot()).contextsBySlug['reactivities'][0].drawCalls).toBe(drawsBeforeClear);
+    const cssWhileCleared = await canvas.evaluate((el) => ({
+      opacity: getComputedStyle(el).opacity,
+      w: Math.round(el.getBoundingClientRect().width),
+      h: Math.round(el.getBoundingClientRect().height),
+    }));
+    expect(cssWhileCleared.opacity).toBe('1');
+    expect(cssWhileCleared.w).toBeGreaterThanOrEqual(312);
+    expect(cssWhileCleared.h).toBeGreaterThan(0);
+
+    await expect(assertProjectCanvasRendered(page, 'reactivities')).rejects.toThrow(/\[screen projection\]/i);
+
+    // Restore clean WebGL frame via a real container-width resize round-trip (1024 -> 1366) -> PASS.
+    await page.setViewportSize({ width: 1024, height: 840 });
+    await expect
+      .poll(async () => (await probe.snapshot()).contextsBySlug['reactivities'][0].drawCalls)
+      .toBeGreaterThan(drawsBeforeClear);
+    await page.setViewportSize({ width: 1366, height: 840 });
+    await page.waitForTimeout(200);
+    await assertProjectCanvasRendered(page, 'reactivities');
+
+    await probe.assertZeroErrors();
+    await probe.cleanup();
+  } finally {
+    await ctx.close();
   }
 });

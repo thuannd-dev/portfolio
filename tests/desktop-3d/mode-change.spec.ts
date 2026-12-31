@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+  emulateCapableDesktopHardware,
   installRetentionProbe,
   PROJECT_3D_SLUGS,
   waitForSettled3D,
@@ -15,6 +16,7 @@ test.use({
 test('mode switches across 1366x1570 and 1024->1023->1024 cap economy at 2 without preloading offscreen cards on upgrade', async ({
   page,
 }) => {
+  await emulateCapableDesktopHardware(page);
   const probe = await installRetentionProbe(page);
   try {
     // 1. Tall desktop viewport (1366x1570) allows all 3 cards to be live simultaneously.

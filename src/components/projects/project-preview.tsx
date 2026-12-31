@@ -73,6 +73,11 @@ function DeviceStage({
   const [inView, setInView] = useState(false);
   const [revealed, setRevealed] = useState(false);
 
+  // Track Home mount lifetime independently of reduced-motion effect re-runs
+  // so an economy lock from context loss survives prefers-reduced-motion toggles
+  // on the same Home visit and resets cleanly only when leaving Home.
+  useEffect(() => previewRuntime.retainSession(), []);
+
   useEffect(() => {
     const host = root.current!;
     const slot = mount.current!;
@@ -89,6 +94,7 @@ function DeviceStage({
     let hasFrame = false;
     let device: Device;
     let away = false;
+    let busyDeferred = false;
     let near = false;
     let visible = false;
     let reachedReveal = false;
@@ -99,6 +105,7 @@ function DeviceStage({
       const rect = host.getBoundingClientRect();
       const allowed =
         !away &&
+        !busyDeferred &&
         !document.hidden &&
         !failed.current &&
         !forced.matches &&
@@ -181,9 +188,23 @@ function DeviceStage({
         requestSlot(false, false);
         if (wasHoldingThree) previewRuntime.lockEconomy();
       }
+      let waitingForSlot = false;
+
+      function deferTransientBusy() {
+        if (!isCurrent()) return;
+        // Temporary GPU budget exhaustion must not permanently brick 3D for the
+        // entire Home visit: return to poster cleanly and retry on the next valid trigger.
+        busyDeferred = true;
+        hasFrame = false;
+        requestSlot(false, false);
+      }
+
       // import() and decode() cannot be cancelled. Revoke this generation directly
       // so a stalled promise cannot retain a slot or mount a late canvas.
-      const timeoutId = window.setTimeout(() => fail('error'), LOAD_TIMEOUT_MS);
+      const timeoutId = window.setTimeout(() => {
+        if (waitingForSlot) deferTransientBusy();
+        else fail('error');
+      }, LOAD_TIMEOUT_MS);
       const clearDeadline = () => window.clearTimeout(timeoutId);
       signal.addEventListener('abort', clearDeadline, { once: true });
       try {
@@ -228,6 +249,9 @@ function DeviceStage({
           bytes: bytes.slice(0),
           signal,
           opened: opened.current,
+          onSlotWaitChange(waiting) {
+            if (isCurrent()) waitingForSlot = waiting;
+          },
           onFailure: fail,
           onReady() {
             if (!isCurrent()) return;
@@ -257,7 +281,9 @@ function DeviceStage({
 
     const preload = new IntersectionObserver(
       (entries) => {
-        near = entries[entries.length - 1].isIntersecting;
+        const nextNear = entries[entries.length - 1].isIntersecting;
+        if (nextNear && !near) busyDeferred = false;
+        near = nextNear;
         update();
       },
       {
@@ -268,7 +294,9 @@ function DeviceStage({
     const viewport = new IntersectionObserver(
       (entries) => {
         const entry = entries[entries.length - 1];
-        visible = entry.isIntersecting && entry.intersectionRatio > 0;
+        const nextVisible = entry.isIntersecting && entry.intersectionRatio > 0;
+        if (nextVisible && !visible) busyDeferred = false;
+        visible = nextVisible;
         if (!lifetime.signal.aborted) setInView(visible);
         update();
       },
@@ -305,7 +333,14 @@ function DeviceStage({
     forced.addEventListener('change', update, options);
     motion.addEventListener('change', update, options);
     network?.addEventListener?.('change', update, options);
-    document.addEventListener('visibilitychange', update, options);
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (!document.hidden) busyDeferred = false;
+        update();
+      },
+      options
+    );
     window.addEventListener(
       'pagehide',
       () => {
@@ -320,6 +355,7 @@ function DeviceStage({
       (event) => {
         if (!away && !event.persisted) return;
         away = false;
+        busyDeferred = false;
         hasFrame = false;
         previewRuntime.refreshMode();
         observePosition();

@@ -5,7 +5,8 @@ import {
   measureReactivitiesScreen,
 } from '../e2e/helpers/device-screen-projection';
 import {
-  assertCanvasNonBlank,
+  assertProjectCanvasRendered,
+  emulateCapableDesktopHardware,
   installRetentionProbe,
   PROJECT_3D_SLUGS,
   waitForSettled3D,
@@ -28,6 +29,7 @@ for (const cfg of [
       reducedMotion: 'no-preference',
       colorScheme: cfg.scheme,
     });
+    await emulateCapableDesktopHardware(context);
     try {
       const page = await context.newPage();
       const probe = await installRetentionProbe(page);
@@ -119,8 +121,8 @@ for (const cfg of [
 
         for (const slug of PROJECT_3D_SLUGS) {
           await waitForSettled3D(page, slug, 200);
+          await assertProjectCanvasRendered(page, slug);
           const canvas = page.locator(`#projects article[data-project-slug="${slug}"] canvas`);
-          await assertCanvasNonBlank(canvas);
           const metrics = await canvas.evaluate((c: HTMLCanvasElement) => ({
             bufW: c.width,
             bufH: c.height,
@@ -174,6 +176,7 @@ test('keyboard navigation, no-JS fallback, and 100/125/150/200% font scaling sta
     reducedMotion: 'no-preference',
     colorScheme: 'light',
   });
+  await emulateCapableDesktopHardware(ctx);
   try {
     const page = await ctx.newPage();
     const probe = await installRetentionProbe(page);

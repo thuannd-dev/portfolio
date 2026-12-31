@@ -508,8 +508,9 @@ it('keeps all four original responsive images, links and labels in server HTML',
 
 
 describe('Project preview build mode configuration', () => {
-  it('verifies NEXT_PUBLIC_PROJECT_PREVIEW_MODE is valid (unset, auto, or economy)', () => {
+  it('verifies NEXT_PUBLIC_PROJECT_PREVIEW_MODE is valid and matches the built bundle mode', () => {
     const validModes = new Set(['', 'auto', 'economy']);
+    const normalizeMode = (raw) => (raw === 'economy' ? 'economy' : 'auto');
     const { config } = JSON.parse(fs.readFileSync('.next/required-server-files.json', 'utf8'));
     const builtRaw = (config?.env?.PROJECT_PREVIEW_MODE_RAW ?? '').trim();
     assert.ok(
@@ -520,6 +521,13 @@ describe('Project preview build mode configuration', () => {
     assert.ok(
       validModes.has(runtimeRaw),
       `Invalid NEXT_PUBLIC_PROJECT_PREVIEW_MODE="${runtimeRaw}". Expected unset, "auto", or "economy".`
+    );
+    const builtMode = normalizeMode(builtRaw);
+    const expectedMode = normalizeMode(runtimeRaw);
+    assert.equal(
+      builtMode,
+      expectedMode,
+      `Built preview mode "${builtMode}" (raw="${builtRaw}") does not match expected runtime mode "${expectedMode}" (raw="${runtimeRaw}").`
     );
   });
 });

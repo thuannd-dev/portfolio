@@ -1,5 +1,9 @@
-import { expect, type Locator, type Page } from '@playwright/test';
-import sharp from 'sharp';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import {
+  measureGlassesScreens,
+  measureGraphRagScreen,
+  measureReactivitiesScreen,
+} from '../../e2e/helpers/device-screen-projection';
 import { deviceRequests } from '../../e2e/helpers/project-preview';
 
 export const PROJECT_3D_SLUGS = [
@@ -10,6 +14,31 @@ export const PROJECT_3D_SLUGS = [
 
 export type Project3DSlug = (typeof PROJECT_3D_SLUGS)[number];
 
+export const CAPABLE_DESKTOP_HARDWARE = {
+  deviceMemory: 8,
+  hardwareConcurrency: 8,
+} as const;
+
+export async function emulateCapableDesktopHardware(
+  target: Page | BrowserContext,
+  hw: { deviceMemory?: number; hardwareConcurrency?: number } = CAPABLE_DESKTOP_HARDWARE
+) {
+  await target.addInitScript((signals) => {
+    if (signals.deviceMemory !== undefined) {
+      Object.defineProperty(navigator, 'deviceMemory', {
+        value: signals.deviceMemory,
+        configurable: true,
+      });
+    }
+    if (signals.hardwareConcurrency !== undefined) {
+      Object.defineProperty(navigator, 'hardwareConcurrency', {
+        value: signals.hardwareConcurrency,
+        configurable: true,
+      });
+    }
+  }, hw);
+}
+
 export interface ElementBoxSnapshot {
   opacity: number;
   visibility: string;
@@ -18,6 +47,11 @@ export interface ElementBoxSnapshot {
   height: number;
   top: number;
   bottom: number;
+}
+
+export interface CanvasBoxSnapshot extends ElementBoxSnapshot {
+  bufferWidth: number;
+  bufferHeight: number;
 }
 
 export interface ReturnFrameSample {
@@ -32,7 +66,7 @@ export interface ReturnFrameSample {
   poster: ElementBoxSnapshot | null;
   device: ElementBoxSnapshot | null;
   loader: ElementBoxSnapshot | null;
-  canvas: ElementBoxSnapshot | null;
+  canvas: CanvasBoxSnapshot | null;
 }
 
 export interface ProbeSnapshot {
@@ -358,6 +392,7 @@ export async function installRetentionProbe(page: Page) {
       }
       const canvas = stage.querySelector('canvas');
       const gl = canvas ? canvasToContext.get(canvas) : undefined;
+      const canvasBox = readBox(canvas);
       return {
         t,
         phase,
@@ -370,7 +405,13 @@ export async function installRetentionProbe(page: Page) {
         poster: readBox(stage.querySelector(':scope > div:has(img)')),
         device: readBox(stage.querySelector(':scope > [class*="device"]')),
         loader: readBox(stage.querySelector(':scope > [class*="loader"]')),
-        canvas: readBox(canvas),
+        canvas: canvasBox
+          ? {
+              ...canvasBox,
+              bufferWidth: canvas?.width ?? 0,
+              bufferHeight: canvas?.height ?? 0,
+            }
+          : null,
       };
     }
 
@@ -423,6 +464,25 @@ export async function installRetentionProbe(page: Page) {
         }
         return false;
       },
+      clearCardCanvasTransparent(slug: string) {
+        return new Promise<boolean>((resolve) => {
+          for (const gl of projectContexts) {
+            const meta = contextMeta.get(gl);
+            if (meta && meta.slug === slug && !gl.isContextLost()) {
+              requestAnimationFrame(() => {
+                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+                gl.clearColor(0, 0, 0, 0);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                gl.flush();
+                requestAnimationFrame(() => resolve(true));
+              });
+              return;
+            }
+          }
+          resolve(false);
+        });
+      },
       cleanup() {
         projectContexts.clear();
         heroContexts.clear();
@@ -453,6 +513,17 @@ export async function installRetentionProbe(page: Page) {
           (
             window as unknown as { __retentionProbe: { forceContextLoss: (slug: string) => boolean } }
           ).__retentionProbe.forceContextLoss(s),
+        slug
+      );
+    },
+    async clearCardCanvasTransparent(slug: Project3DSlug): Promise<boolean> {
+      return page.evaluate(
+        (s) =>
+          (
+            window as unknown as {
+              __retentionProbe: { clearCardCanvasTransparent: (slug: string) => Promise<boolean> };
+            }
+          ).__retentionProbe.clearCardCanvasTransparent(s),
         slug
       );
     },
@@ -510,7 +581,13 @@ export async function installRetentionProbe(page: Page) {
       );
     },
     count3dRequests() {
-      return requests.filter((r) => r.category === 'glb' || r.category === 'phone-screen').length;
+      return requests.filter(
+        (r) =>
+          r.category === 'chunk' ||
+          r.category === 'glb' ||
+          r.category === 'phone-screen' ||
+          r.category === 'draco-wasm'
+      ).length;
     },
     countByPathname(pathname: string) {
       return requests.filter((r) => r.pathname === pathname).length;
@@ -535,21 +612,84 @@ export async function waitForSettled3D(page: Page, slug: Project3DSlug, settleMs
   return stage;
 }
 
-export async function assertCanvasNonBlank(canvas: Locator, minOpaquePixels = 500) {
-  const shot = await canvas.screenshot({ animations: 'disabled' });
-  const { data, info } = await sharp(shot).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  let opaque = 0;
-  let nonWhite = 0;
-  for (let i = 0; i < data.length; i += info.channels) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-    const a = data[i + 3];
-    if (a > 20) {
-      opaque += 1;
-      if (r < 245 || g < 245 || b < 245) nonWhite += 1;
-    }
+export async function assertProjectCanvasRendered(page: Page, slug: Project3DSlug) {
+  const metrics = await page.evaluate((s) => {
+    const stage = document.querySelector<HTMLElement>(
+      `#projects article[data-project-slug="${s}"] [data-preview-state]`
+    );
+    const device = stage?.querySelector<HTMLElement>(':scope > [class*="device"]') ?? null;
+    const canvas = stage?.querySelector<HTMLCanvasElement>('canvas') ?? null;
+    if (!stage || !device || !canvas) return null;
+    const dcs = getComputedStyle(device);
+    const ccs = getComputedStyle(canvas);
+    const rect = canvas.getBoundingClientRect();
+    return {
+      stageState: stage.getAttribute('data-preview-state'),
+      deviceOpacity: Number(dcs.opacity),
+      deviceVisibility: dcs.visibility,
+      canvasOpacity: Number(ccs.opacity),
+      canvasVisibility: ccs.visibility,
+      canvasDisplay: ccs.display,
+      clientWidth: Math.round(rect.width),
+      clientHeight: Math.round(rect.height),
+      bufferWidth: canvas.width,
+      bufferHeight: canvas.height,
+    };
+  }, slug);
+
+  if (!metrics) {
+    throw new Error(`[canvas missing] ${slug}: stage, device layer, or canvas element is absent`);
   }
-  expect(opaque, 'canvas must have rendered opaque pixels').toBeGreaterThan(minOpaquePixels);
-  expect(nonWhite, 'canvas must not be solid white/empty').toBeGreaterThan(minOpaquePixels);
+  if (metrics.deviceOpacity < 0.99 || metrics.deviceVisibility !== 'visible') {
+    throw new Error(
+      `[device layer opacity] ${slug}: opacity=${metrics.deviceOpacity}, visibility=${metrics.deviceVisibility}`
+    );
+  }
+  if (metrics.canvasOpacity < 0.99) {
+    throw new Error(`[canvas opacity] ${slug}: expected >= 0.99, got ${metrics.canvasOpacity}`);
+  }
+  if (metrics.canvasVisibility !== 'visible' || metrics.canvasDisplay === 'none') {
+    throw new Error(
+      `[canvas visibility] ${slug}: visibility=${metrics.canvasVisibility}, display=${metrics.canvasDisplay}`
+    );
+  }
+  if (
+    metrics.clientWidth < 312 ||
+    metrics.clientHeight <= 0 ||
+    metrics.bufferWidth <= 0 ||
+    metrics.bufferHeight <= 0
+  ) {
+    throw new Error(
+      `[canvas geometry] ${slug}: client=${metrics.clientWidth}x${metrics.clientHeight}, buffer=${metrics.bufferWidth}x${metrics.bufferHeight}`
+    );
+  }
+
+  const canvas = page.locator(`#projects article[data-project-slug="${slug}"] canvas`);
+  if (slug === 'hybrid-graphrag-agent-platform') {
+    const actual = await measureGraphRagScreen(canvas);
+    const expected = { bright: true, menu: true, send: true };
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error(
+        `[screen projection] ${slug}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`
+      );
+    }
+    return;
+  }
+  if (slug === 'glasses-ecommerce') {
+    const actual = await measureGlassesScreens(canvas);
+    const expected = { photo: true, tryOn: true, paper: true, choices: [true, true, true] };
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error(
+        `[screen projection] ${slug}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`
+      );
+    }
+    return;
+  }
+  const actual = await measureReactivitiesScreen(canvas);
+  const expected = { banner: true, feed: true, calendar: true };
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(
+      `[screen projection] ${slug}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`
+    );
+  }
 }
