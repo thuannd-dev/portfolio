@@ -78,42 +78,136 @@ export function createModelCache() {
   };
 }
 
+export type PreviewPoolLimit = 2 | 3;
+
 interface Candidate {
+  order: number;
+  eligible: boolean;
   visible: boolean;
   granted: boolean;
   change: (granted: boolean) => void;
 }
 
-// Reserve before importing Three. Revoke before granting, and keep the
-// current owner for equal priorities to avoid churn near viewport edges.
-export function createPreviewPool() {
+export interface PreviewPool {
+  (change: Candidate['change']): (eligible: boolean, visible: boolean) => void;
+  setLimit: (next: PreviewPoolLimit) => void;
+  getLimit: () => PreviewPoolLimit;
+  getGrantedCount: () => number;
+  batch: (fn: () => void) => void;
+  rebalance: () => void;
+}
+
+// Reserve before importing Three. Revoke before granting, keep the current owner
+// on ties, break remaining ties stably by registration order, and re-reconcile
+// cleanly if any callback mutates pool state synchronously.
+export function createPreviewPool(initialLimit: PreviewPoolLimit = 2): PreviewPool {
+  let limit: PreviewPoolLimit = initialLimit === 3 ? 3 : 2;
+  let nextOrder = 0;
+  let batchDepth = 0;
+  let reconciling = false;
+  let dirty = false;
+
   const candidates = new Set<Candidate>();
-  return function register(change: Candidate['change']) {
-    const card: Candidate = { visible: false, granted: false, change };
+  const activeGranted = new Set<Candidate>();
+
+  function rebalance() {
+    if (batchDepth > 0 || reconciling) {
+      dirty = true;
+      return;
+    }
+
+    reconciling = true;
+    try {
+      do {
+        dirty = false;
+        const ranked = [...candidates].sort(
+          (a, b) =>
+            Number(b.visible) - Number(a.visible) ||
+            Number(b.granted) - Number(a.granted) ||
+            a.order - b.order
+        );
+        const winners = ranked.slice(0, limit);
+        const winnerSet = new Set(winners);
+
+        // Union of previously granted cards (including any removed in a batch)
+        // and current candidates: revoke every loser before granting any winner.
+        const toRevoke: Candidate[] = [];
+        for (const item of activeGranted) {
+          if (!winnerSet.has(item)) toRevoke.push(item);
+        }
+        toRevoke.sort((a, b) => a.order - b.order);
+
+        for (const item of toRevoke) {
+          if (!item.granted) continue;
+          item.granted = false;
+          activeGranted.delete(item);
+          item.change(false);
+          if (dirty) break;
+        }
+        if (dirty) continue;
+
+        for (const item of winners) {
+          if (dirty) break;
+          if (item.granted) continue;
+          if (!candidates.has(item) || activeGranted.size >= limit) {
+            dirty = true;
+            break;
+          }
+          item.granted = true;
+          activeGranted.add(item);
+          item.change(true);
+          if (dirty) break;
+        }
+      } while (dirty);
+    } finally {
+      reconciling = false;
+    }
+  }
+
+  function register(change: Candidate['change']) {
+    const card: Candidate = {
+      order: ++nextOrder,
+      eligible: false,
+      visible: false,
+      granted: false,
+      change,
+    };
+
     return (eligible: boolean, visible: boolean) => {
-      if (eligible === candidates.has(card) && visible === card.visible) return;
-      card.visible = visible;
+      const nextVisible = eligible && visible;
+      if (eligible === card.eligible && nextVisible === card.visible) return;
+      card.eligible = eligible;
+      card.visible = nextVisible;
       if (eligible) candidates.add(card);
       else candidates.delete(card);
-
-      const ranked = [...candidates].sort((a, b) =>
-        Number(b.visible) - Number(a.visible) || Number(b.granted) - Number(a.granted)
-      );
-      const winners = ranked.slice(0, 2);
-      for (const item of eligible ? ranked.slice(2) : [card]) {
-        if (item.granted) {
-          item.granted = false;
-          item.change(false);
-        }
-      }
-      for (const item of winners) {
-        if (!item.granted) {
-          item.granted = true;
-          item.change(true);
-        }
-      }
+      rebalance();
     };
-  };
+  }
+
+  function setLimit(next: PreviewPoolLimit) {
+    const normalized: PreviewPoolLimit = next === 3 ? 3 : 2;
+    if (normalized === limit) return;
+    limit = normalized;
+    rebalance();
+  }
+
+  function batch(fn: () => void) {
+    batchDepth += 1;
+    try {
+      fn();
+    } finally {
+      batchDepth -= 1;
+      if (batchDepth === 0 && dirty) rebalance();
+    }
+  }
+
+  return Object.assign(register, {
+    setLimit,
+    getLimit: () => limit,
+    getGrantedCount: () => activeGranted.size,
+    batch,
+    rebalance,
+  });
 }
 
 export const registerPreview = createPreviewPool();

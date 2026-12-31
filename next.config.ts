@@ -1,11 +1,21 @@
 import type { NextConfig } from 'next';
 import { reportingOrigin, reportOnlyHeaders } from './src/lib/csp-config';
+import { parseBuildPreviewMode } from './src/components/three/devices/preview-policy';
 
 const origin = reportingOrigin(process.env);
+const previewModeConfig = parseBuildPreviewMode(process.env.NEXT_PUBLIC_PROJECT_PREVIEW_MODE);
+if (!previewModeConfig.valid) {
+  console.warn(
+    `[Portfolio Preview] Unknown NEXT_PUBLIC_PROJECT_PREVIEW_MODE="${previewModeConfig.raw}"; falling back to "economy".`
+  );
+}
 
 const nextConfig: NextConfig = {
-  // Embed the same validated build-time value in the route and the headers.
-  env: { CSP_COLLECTOR_ORIGIN: origin },
+  // Embed the same validated build-time values in routes, headers, and build verification.
+  env: {
+    CSP_COLLECTOR_ORIGIN: origin,
+    PROJECT_PREVIEW_MODE_RAW: process.env.NEXT_PUBLIC_PROJECT_PREVIEW_MODE ?? '',
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
   },

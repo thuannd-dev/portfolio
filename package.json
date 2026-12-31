@@ -9,11 +9,12 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:content": "node --experimental-strip-types --test tests/content.test.mjs tests/diagram-geometry.test.mjs tests/contact-provider.test.mjs",
+    "test:content": "node --experimental-strip-types --test tests/content.test.mjs tests/diagram-geometry.test.mjs tests/contact-provider.test.mjs tests/preview-policy.test.mjs",
     "test:e2e": "node --test tests/build-output.test.mjs tests/contact-api.test.mjs",
     "test:browser": "playwright test",
+    "test:browser:desktop": "playwright test --config playwright.desktop.config.ts",
     "test:visual-mutations": "playwright test --config playwright.mutations.config.ts",
-    "test": "node --experimental-strip-types --test tests/content.test.mjs tests/diagram-geometry.test.mjs tests/contact-provider.test.mjs tests/build-output.test.mjs tests/contact-api.test.mjs"
+    "test": "node --experimental-strip-types --test tests/content.test.mjs tests/diagram-geometry.test.mjs tests/contact-provider.test.mjs tests/preview-policy.test.mjs tests/build-output.test.mjs tests/contact-api.test.mjs"
   },
   "dependencies": {
     "@mdx-js/mdx": "^3.1.0",

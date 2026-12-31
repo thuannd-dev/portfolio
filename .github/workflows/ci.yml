@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Typecheck, Lint, Build, Node & Playwright E2E
+  verify-economy:
+    name: Economy Mode (Full E2E, Visual Mutations & CSP Report-Only)
     runs-on: ubuntu-latest
 
     steps:
@@ -37,42 +37,121 @@ jobs:
       - name: ESLint check
         run: npm run lint
 
-      - name: Content, diagram graph & asset integrity tests
+      - name: Content, diagram graph, policy & asset integrity tests
         run: npm run test:content
 
-      - name: Production build
+      - name: Production build (economy)
         env:
           NEXT_PUBLIC_SITE_URL: https://thuannd.cv
+          NEXT_PUBLIC_PROJECT_PREVIEW_MODE: economy
         run: npm run build
 
       - name: Built HTML (TOC, SEO, JSON-LD, SSR) & Contact API tests
         env:
           NEXT_PUBLIC_SITE_URL: https://thuannd.cv
+          NEXT_PUBLIC_PROJECT_PREVIEW_MODE: economy
         run: npm run test:e2e
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Playwright browser smoke tests
+      - name: Playwright browser E2E suite (economy, CSP OFF)
         env:
           NEXT_PUBLIC_SITE_URL: https://thuannd.cv
-        run: npm run test:browser
+          NEXT_PUBLIC_PROJECT_PREVIEW_MODE: economy
+        run: npm run test:browser -- --workers=1 --retries=0 --trace=retain-on-failure
 
-      - name: Verify the opt-in Report-Only production build on loopback
+      - name: Visual mutation guard (economy)
         env:
           NEXT_PUBLIC_SITE_URL: https://thuannd.cv
+          NEXT_PUBLIC_PROJECT_PREVIEW_MODE: economy
+        run: npm run test:visual-mutations -- --workers=1 --retries=0
+
+      - name: Verify Report-Only production build (economy, CSP ON)
+        env:
+          NEXT_PUBLIC_SITE_URL: https://thuannd.cv
+          NEXT_PUBLIC_PROJECT_PREVIEW_MODE: economy
           CSP_REPORT_ONLY: '1'
           CSP_REPORT_ORIGIN: http://127.0.0.1:3105
         run: |
           npm run build
           npm test
-          npm run test:browser -- --retries=0 --trace=retain-on-failure
+          npm run test:browser -- --workers=1 --retries=0 --trace=retain-on-failure
+          npm run test:visual-mutations -- --workers=1 --retries=0
 
       - name: Keep Playwright diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-diagnostics
+          name: playwright-diagnostics-economy
+          path: |
+            test-results/**/trace.zip
+            test-results/**/error-context.md
+          if-no-files-found: ignore
+          retention-days: 7
+
+  verify-auto:
+    name: Auto Mode (Desktop 3D Retention, Core UI & CSP Report-Only)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: ESLint check
+        run: npm run lint
+
+      - name: Production build (default deploy mode = auto, env unset)
+        env:
+          NEXT_PUBLIC_SITE_URL: https://thuannd.cv
+        run: npm run build
+
+      - name: Node verification suite (default deploy auto)
+        env:
+          NEXT_PUBLIC_SITE_URL: https://thuannd.cv
+        run: npm test
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Desktop 3D retention suite (auto, CSP OFF)
+        env:
+          NEXT_PUBLIC_SITE_URL: https://thuannd.cv
+        run: |
+          npm run test:browser:desktop -- --workers=1 --retries=0 --trace=retain-on-failure
+          npm run test:browser -- default-layout.spec.ts reflow.spec.ts sidebar.spec.ts theme-system.spec.ts --workers=1 --retries=0
+          npm run test:visual-mutations -- --workers=1 --retries=0
+
+      - name: Verify Report-Only production build (auto, CSP ON)
+        env:
+          NEXT_PUBLIC_SITE_URL: https://thuannd.cv
+          NEXT_PUBLIC_PROJECT_PREVIEW_MODE: auto
+          CSP_REPORT_ONLY: '1'
+          CSP_REPORT_ORIGIN: http://127.0.0.1:3105
+        run: |
+          npm run build
+          npm test
+          npm run test:browser:desktop -- --workers=1 --retries=0 --trace=retain-on-failure
+          npm run test:browser -- default-layout.spec.ts reflow.spec.ts sidebar.spec.ts theme-system.spec.ts --workers=1 --retries=0
+          npm run test:visual-mutations -- --workers=1 --retries=0
+
+      - name: Keep Playwright diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-diagnostics-auto
           path: |
             test-results/**/trace.zip
             test-results/**/error-context.md

@@ -35,7 +35,10 @@ npm run build
 npm run test:e2e
 # First-time setup on a fresh machine to install Chromium:
 npx playwright install chromium
-npm run test:browser
+npm run test:browser:desktop
+# Economy policy verification (requires a build with NEXT_PUBLIC_PROJECT_PREVIEW_MODE=economy):
+# NEXT_PUBLIC_PROJECT_PREVIEW_MODE=economy npm run build && npm run test:browser
+npm run test:visual-mutations
 
 # Or run all fast Node tests after build
 npm test
@@ -45,6 +48,9 @@ npm test
 
 | Suite | Coverage |
 |---|---|
+| `tests/preview-policy.test.mjs` | Unit tests for `NEXT_PUBLIC_PROJECT_PREVIEW_MODE` (`auto` default vs `economy` fallback), desktop media/hardware resolution (`1024px`, `4 GiB`, `4` cores), dynamic `2/3`-slot pool limits, batch revocation, and reentrant coordination |
+| `tests/desktop-3d/*.spec.ts` | Dedicated desktop 3D retention suite (`npm run test:browser:desktop` via `playwright.desktop.config.ts`) covering 3-scene retention across scroll/Contact/Home cycles, offscreen 0-draw idle & mid-opening resume, `1024↔1023px` / mobile / low-hardware mode transitions, BFCache & global release, context-loss recovery, and Light/Dark DPR 1–2 appearance |
+| `tests/visual-mutations/device-screens.spec.ts` | Projected 3D screen regression guards (`npm run test:visual-mutations`) verifying each device screen detector fails when key UI elements are masked |
 | `tests/content.test.mjs` | Strict Zod MDX frontmatter integrity (`.strict()` unknown-key rejection, real calendar dates, `PROJECT_DISCIPLINES` sync), public image/PDF existence, diagram graph consistency, and internal cross-links |
 | `tests/diagram-geometry.test.mjs` | Pure unit tests for 2D `Fit` scaling (`844×390` landscape, `390×844` portrait, `1366×768` desktop) and unified `Locate` pan/bounding-box projection for both inline (`min-w-[620px]`) and fullscreen stages |
 | `tests/contact-provider.test.mjs` | Unit tests for Resend & Web3Forms receipt/timeout classification (`504` on pre-header & body-read aborts, `502` on malformed/unconfirmed JSON, `200` + `Idempotency-Key`), `contact_flash` HTTPS/cookie helpers, validation banner derivation, and UTC calendar formatting |
@@ -68,6 +74,7 @@ Copy `.env.example` to `.env.local` for local testing, or configure in Vercel Pr
 | Variable | Required | Description |
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | Production | Canonical site origin (e.g. `https://thuannd.cv`) |
+| `NEXT_PUBLIC_PROJECT_PREVIEW_MODE` | Optional | Build-time 3D preview retention switch: `auto` (default, retains 3 settled 3D scenes on capable desktops `>=1024px` fine pointer while pausing offscreen rendering; falls back to economy on mobile/low-end hardware) or `economy` (forces the 2-context release-on-scroll policy; unknown values fall back to `economy` and fail build verification) |
 | `RESEND_API_KEY` | Production | Resend API key for live `/contact` email delivery |
 | `CONTACT_FROM_EMAIL` | Production | Verified sender address (e.g. `Portfolio Contact <contact@thuannd.cv>`) |
 | `CONTACT_TO_EMAIL` | Optional | Inbox destination for contact form messages (defaults to `profile.email`) |

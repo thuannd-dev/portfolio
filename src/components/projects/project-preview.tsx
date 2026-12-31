@@ -6,8 +6,9 @@ import { useMotionPreference } from '@/hooks/use-motion-preference';
 import type { DevicePreview, Preview } from '@/data/project-previews';
 import { ProjectBackdropSvg } from './project-backdrop-svg';
 import { ScorecardPreview } from './scorecard-preview';
-import type { createDeviceScene } from '@/components/three/devices/device-scene';
-import { modelCache, registerPreview } from '@/components/three/devices/device-resources';
+import type { createDeviceScene, DeviceFailureReason } from '@/components/three/devices/device-scene';
+import { modelCache } from '@/components/three/devices/device-resources';
+import { previewRuntime } from '@/components/three/devices/preview-runtime';
 import styles from './project-preview.module.css';
 
 interface Props {
@@ -85,6 +86,7 @@ function DeviceStage({
     const lifetime = new AbortController();
     const options = { signal: lifetime.signal };
     let current: AbortController | undefined;
+    let hasFrame = false;
     let device: Device;
     let away = false;
     let near = false;
@@ -92,38 +94,96 @@ function DeviceStage({
     let reachedReveal = false;
     let pendingFrame = 0;
 
+    function computeState() {
+      const minWidth = config.kind === 'phones' ? MIN_PHONES_STAGE_WIDTH : MIN_LAPTOP_STAGE_WIDTH;
+      const rect = host.getBoundingClientRect();
+      const allowed =
+        !away &&
+        !document.hidden &&
+        !failed.current &&
+        !forced.matches &&
+        !motion.matches &&
+        !network?.saveData &&
+        rect.width >= minWidth &&
+        rect.height > 0;
+      const mode = previewRuntime.getMode();
+      const retained = mode === 'desktop' && hasFrame && Boolean(current && !current.signal.aborted);
+      const eligible = allowed && (near || retained);
+      const active = eligible && visible;
+      return { eligible, active };
+    }
+
+    function updateEligibility() {
+      if (lifetime.signal.aborted || failed.current) return;
+      const { eligible, active } = computeState();
+      requestSlot(eligible, active);
+    }
+
+    function syncDevice() {
+      if (lifetime.signal.aborted || failed.current) return;
+      const { active } = computeState();
+      device?.setActive(active);
+      if (active && reachedReveal) device?.setRevealed(true);
+    }
+
+    function update() {
+      updateEligibility();
+      syncDevice();
+    }
+
+    // Subscribe to the single shared coordinator first so desktop limit (3) is active before any request.
+    const unsubscribeRuntime = previewRuntime.subscribe({
+      updateEligibility,
+      syncDevice,
+    });
+
     // Each controller is a unique generation, including StrictMode remounts.
-    const requestSlot = registerPreview((granted) => {
+    const requestSlot = previewRuntime.pool((granted) => {
       if (granted) {
-        current = new AbortController();
-        const { signal } = current;
+        const generation = new AbortController();
+        current = generation;
+        hasFrame = false;
+        const { signal } = generation;
         // Intersection callbacks for adjacent projects can change priority
         // more than once in a single frame. Only start the winning requests.
         pendingFrame = requestAnimationFrame(() => {
           pendingFrame = 0;
-          if (signal.aborted) return;
+          if (signal.aborted || current !== generation) return;
           setStage('loading');
-          void prepare(signal);
+          void prepare(generation);
         });
       } else {
         cancelAnimationFrame(pendingFrame);
-        current?.abort();
+        pendingFrame = 0;
+        hasFrame = false;
+        const prev = current;
         current = undefined;
         device = undefined;
+        prev?.abort();
         slot.replaceChildren();
         if (!lifetime.signal.aborted) setStage(failed.current ? 'failed' : 'poster');
       }
     });
 
-    async function prepare(signal: AbortSignal) {
-      function fail() {
-        if (signal.aborted) return;
+    async function prepare(generation: AbortController) {
+      const { signal } = generation;
+      const isCurrent = () =>
+        current === generation && !signal.aborted && !lifetime.signal.aborted;
+
+      function fail(reason: DeviceFailureReason = 'error') {
+        if (!isCurrent()) return;
+        const wasHoldingThree =
+          reason === 'context-lost' &&
+          previewRuntime.getMode() === 'desktop' &&
+          previewRuntime.getGrantedCount() >= 3;
         failed.current = true;
+        hasFrame = false;
         requestSlot(false, false);
+        if (wasHoldingThree) previewRuntime.lockEconomy();
       }
       // import() and decode() cannot be cancelled. Revoke this generation directly
       // so a stalled promise cannot retain a slot or mount a late canvas.
-      const timeoutId = window.setTimeout(fail, LOAD_TIMEOUT_MS);
+      const timeoutId = window.setTimeout(() => fail('error'), LOAD_TIMEOUT_MS);
       const clearDeadline = () => window.clearTimeout(timeoutId);
       signal.addEventListener('abort', clearDeadline, { once: true });
       try {
@@ -157,7 +217,7 @@ function DeviceStage({
             : undefined,
           config.kind === 'laptop' ? image.decode() : undefined,
         ]);
-        if (signal.aborted) return;
+        if (!isCurrent()) return;
         const canvas = document.createElement('canvas');
         canvas.setAttribute('aria-hidden', 'true');
         slot.append(canvas);
@@ -170,46 +230,29 @@ function DeviceStage({
           opened: opened.current,
           onFailure: fail,
           onReady() {
-            if (signal.aborted) return;
+            if (!isCurrent()) return;
+            hasFrame = true;
             // Retain at most the two compressed files, never GPU resources.
             screenFiles.current = captures?.map((item) => item.file);
             modelCache.remember(model, bytes);
             setStage('ready');
+            update();
           },
           onOpeningComplete() {
-            if (signal.aborted) return;
+            if (!isCurrent()) return;
             opened.current = true;
           },
         });
-        if (signal.aborted) return;
+        if (!isCurrent() || !created) return;
         device = created;
-        if (reachedReveal) device?.setRevealed(true);
+        if (reachedReveal) device.setRevealed(true);
         update();
       } catch {
-        fail();
+        fail('error');
       } finally {
         clearDeadline();
         signal.removeEventListener('abort', clearDeadline);
       }
-    }
-
-    function update() {
-      if (lifetime.signal.aborted || failed.current) return;
-      const minWidth = config.kind === 'phones' ? MIN_PHONES_STAGE_WIDTH : MIN_LAPTOP_STAGE_WIDTH;
-      const rect = host.getBoundingClientRect();
-      const fits = rect.width >= minWidth;
-      const eligible =
-        near &&
-        !away &&
-        !document.hidden &&
-        !forced.matches &&
-        !motion.matches &&
-        !network?.saveData &&
-        fits &&
-        rect.height > 0;
-      requestSlot(eligible, eligible && visible);
-      device?.setActive(eligible && visible);
-      if (eligible && reachedReveal) device?.setRevealed(true);
     }
 
     const preload = new IntersectionObserver(
@@ -267,6 +310,7 @@ function DeviceStage({
       'pagehide',
       () => {
         away = true;
+        hasFrame = false;
         update();
       },
       options
@@ -276,6 +320,8 @@ function DeviceStage({
       (event) => {
         if (!away && !event.persisted) return;
         away = false;
+        hasFrame = false;
+        previewRuntime.refreshMode();
         observePosition();
         update();
       },
@@ -288,6 +334,7 @@ function DeviceStage({
       revealObserver.disconnect();
       resize.disconnect();
       requestSlot(false, false);
+      unsubscribeRuntime();
       setStage(failed.current ? 'failed' : 'poster');
     };
   }, [config, model, reduced]);

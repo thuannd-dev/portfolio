@@ -10,6 +10,9 @@ import {
 } from './device-framing';
 import { clampElapsedSeconds, tiltAxis } from './device-motion';
 import { createContactShadow } from './device-shadow';
+import { previewRuntime } from './preview-runtime';
+
+export type DeviceFailureReason = 'error' | 'context-lost';
 
 interface DeviceOptions {
   canvas: HTMLCanvasElement;
@@ -21,11 +24,12 @@ interface DeviceOptions {
   filterMode?: TextureFilterMode;
   onReady: () => void;
   onOpeningComplete: () => void;
-  onFailure: () => void;
+  onFailure: (reason?: DeviceFailureReason) => void;
 }
 
-// The caller owns the signal. Install teardown immediately after each
-// acquisition so even a partial renderer setup can be rolled back cleanly.
+// The caller owns the signal. Install generation-scoped teardown immediately
+// after acquiring WebGL2 (before any await) so aborting mid-parse cannot leak
+// a live context or attach a stale scene.
 export async function createDeviceScene({
   canvas,
   image,
@@ -40,65 +44,96 @@ export async function createDeviceScene({
 }: DeviceOptions) {
   signal.throwIfAborted();
 
-  const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
-  if (!context) throw new Error('WebGL 2 unavailable');
-  const releaseContext = () => {
-    if (!context.isContextLost()) context.getExtension('WEBGL_lose_context')?.loseContext();
-  };
-  let renderer: WebGLRenderer;
-  try {
-    renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
-  } catch (error) {
-    releaseContext();
-    throw error;
+  const hasContextSlot = await previewRuntime.waitForContextSlot(signal);
+  if (!hasContextSlot || signal.aborted) {
+    if (!signal.aborted) throw new Error('WebGL context budget busy');
+    return undefined;
   }
 
+  const acquired = canvas.getContext('webgl2', { alpha: true, antialias: true });
+  if (!acquired) throw new Error('WebGL 2 unavailable');
+  const context: WebGL2RenderingContext = acquired;
+  previewRuntime.registerContext(context);
+
+  let disposed = false;
   let raf = 0;
   let lastTime = 0;
+  let renderer: WebGLRenderer | undefined;
+  let device: Awaited<ReturnType<typeof loadPhones | typeof loadLaptop>> | undefined;
+  let contactShadow: ReturnType<typeof createContactShadow> | undefined;
+  let observer: ResizeObserver | undefined;
+
   function stop() {
     cancelAnimationFrame(raf);
     raf = 0;
     lastTime = 0;
   }
 
-  const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
-  let device: Awaited<ReturnType<typeof loadPhones | typeof loadLaptop>>;
+  function handleContextLost() {
+    if (disposed || signal.aborted) return;
+    disposeOnce();
+    onFailure('context-lost');
+  }
+
+  function disposeOnce() {
+    if (disposed) return;
+    disposed = true;
+    stop();
+    observer?.disconnect();
+    observer = undefined;
+    canvas.removeEventListener('webglcontextlost', handleContextLost);
+    // Dispose managed GPU resources before disposing the renderer.
+    contactShadow?.dispose();
+    contactShadow = undefined;
+    device?.dispose();
+    device = undefined;
+    renderer?.dispose();
+    renderer = undefined;
+    const loseExt = !context.isContextLost() ? context.getExtension('WEBGL_lose_context') : null;
+    if (loseExt) loseExt.loseContext();
+    previewRuntime.releaseContext(context, Boolean(loseExt));
+  }
+
+  // Attach teardown immediately before creating renderer or awaiting model parse.
+  signal.addEventListener('abort', disposeOnce, { once: true });
+  canvas.addEventListener('webglcontextlost', handleContextLost);
+
   try {
-    device = screens
-      ? await loadPhones(bytes, screens, maxAnisotropy, filterMode)
-      : await loadLaptop(bytes, image, maxAnisotropy, filterMode);
+    renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true });
   } catch (error) {
-    renderer.dispose();
-    releaseContext();
+    disposeOnce();
     throw error;
   }
 
-  if (signal.aborted) {
-    device.dispose();
-    renderer.dispose();
-    releaseContext();
-    return;
+  const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+  let loaded: Awaited<ReturnType<typeof loadPhones | typeof loadLaptop>>;
+  try {
+    loaded = screens
+      ? await loadPhones(bytes, screens, maxAnisotropy, filterMode)
+      : await loadLaptop(bytes, image, maxAnisotropy, filterMode);
+  } catch (error) {
+    disposeOnce();
+    throw error;
   }
+
+  if (disposed || signal.aborted) {
+    loaded.dispose();
+    disposeOnce();
+    return undefined;
+  }
+  device = loaded;
 
   const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
   const coarse = window.matchMedia('(pointer: coarse)');
-  const contactShadow = createContactShadow({
-    size: coarse.matches ? 256 : 512,
-    kind: screens ? 'phones' : 'laptop',
-  });
-
-  signal.addEventListener(
-    'abort',
-    () => {
-      stop();
-      contactShadow.dispose();
-      device.dispose();
-      renderer.dispose();
-      releaseContext();
-    },
-    { once: true }
-  );
-  canvas.addEventListener('webglcontextlost', onFailure, { signal });
+  try {
+    contactShadow = createContactShadow({
+      size: coarse.matches ? 256 : 512,
+      kind: screens ? 'phones' : 'laptop',
+    });
+  } catch (error) {
+    disposeOnce();
+    throw error;
+  }
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(DEVICE_CAMERA_FOV, 1, 0.1, 100);
@@ -125,18 +160,23 @@ export async function createDeviceScene({
   const tiltX = tiltAxis();
   const tiltY = tiltAxis();
 
-  let width = canvas.clientWidth;
-  let height = canvas.clientHeight;
+  let width = Math.round(canvas.clientWidth);
+  let height = Math.round(canvas.clientHeight);
+  let renderedWidth = 0;
+  let renderedHeight = 0;
+  let lastDpr = 0;
   let needsSize = true;
   let needsTexture = false;
 
   function schedule() {
-    if (active && !raf && !signal.aborted) raf = requestAnimationFrame(draw);
+    if (active && !raf && !disposed && !signal.aborted) raf = requestAnimationFrame(draw);
   }
 
   function draw(time: number) {
     raf = 0;
-    if (!active || signal.aborted || !width || !height) return;
+    if (!active || disposed || signal.aborted || !width || !height || !renderer || !device || !contactShadow) {
+      return;
+    }
     const elapsed = clampElapsedSeconds(time, lastTime);
     lastTime = lastTime ? Math.max(lastTime, time) : time;
 
@@ -151,7 +191,8 @@ export async function createDeviceScene({
     }
 
     try {
-      if (needsSize) {
+      const targetDpr = Math.min(window.devicePixelRatio, coarse.matches ? 1.25 : 2);
+      if (needsSize || width !== renderedWidth || height !== renderedHeight || targetDpr !== lastDpr) {
         camera.aspect = width / height;
         camera.zoom = fitDeviceBoundsToCamera({
           points: device.envelope,
@@ -161,11 +202,10 @@ export async function createDeviceScene({
           margin: 0.05,
         });
         camera.updateProjectionMatrix();
-        renderer.setDrawingBufferSize(
-          width,
-          height,
-          Math.min(window.devicePixelRatio, coarse.matches ? 1.25 : 2)
-        );
+        renderer.setDrawingBufferSize(width, height, targetDpr);
+        renderedWidth = width;
+        renderedHeight = height;
+        lastDpr = targetDpr;
         needsSize = false;
       }
       if (needsTexture && 'updateScreen' in device) {
@@ -179,9 +219,19 @@ export async function createDeviceScene({
       );
       renderer.render(scene, camera);
       const gl = renderer.getContext();
-      if (gl.isContextLost() || (!presented && gl.getError() !== gl.NO_ERROR)) return onFailure();
+      if (gl.isContextLost()) {
+        disposeOnce();
+        onFailure('context-lost');
+        return;
+      }
+      if (!presented && gl.getError() !== gl.NO_ERROR) {
+        disposeOnce();
+        onFailure('error');
+        return;
+      }
     } catch {
-      onFailure();
+      disposeOnce();
+      onFailure('error');
       return;
     }
 
@@ -198,15 +248,40 @@ export async function createDeviceScene({
     needsSize = true;
     schedule();
   }
-  const observer = new ResizeObserver(([entry]) => {
-    width = Math.round(entry.contentRect.width);
-    height = Math.round(entry.contentRect.height);
+  function handleWindowResize() {
+    const nextWidth = Math.round(canvas.clientWidth);
+    const nextHeight = Math.round(canvas.clientHeight);
+    const targetDpr = Math.min(window.devicePixelRatio, coarse.matches ? 1.25 : 2);
+    if (
+      nextWidth === renderedWidth &&
+      nextHeight === renderedHeight &&
+      targetDpr === lastDpr &&
+      !needsSize
+    ) {
+      return;
+    }
+    width = nextWidth;
+    height = nextHeight;
+    resize();
+  }
+  observer = new ResizeObserver(([entry]) => {
+    const nextWidth = Math.round(entry.contentRect.width);
+    const nextHeight = Math.round(entry.contentRect.height);
+    if (
+      nextWidth === width &&
+      nextHeight === height &&
+      nextWidth === renderedWidth &&
+      nextHeight === renderedHeight
+    ) {
+      return;
+    }
+    width = nextWidth;
+    height = nextHeight;
     resize();
   });
   observer.observe(canvas);
-  signal.addEventListener('abort', () => observer.disconnect(), { once: true });
-  window.addEventListener('resize', resize, { signal });
-  coarse.addEventListener('change', resize, { signal });
+  window.addEventListener('resize', handleWindowResize, { signal });
+  coarse.addEventListener('change', handleWindowResize, { signal });
 
   if (!screens) {
     image.addEventListener(
@@ -242,16 +317,24 @@ export async function createDeviceScene({
 
   return {
     setActive(visible: boolean) {
-      if (active === visible) return;
+      if (active === visible || disposed) return;
       active = visible;
-      if (active) schedule();
-      else {
+      if (active) {
+        const nextWidth = Math.round(canvas.clientWidth);
+        const nextHeight = Math.round(canvas.clientHeight);
+        if (nextWidth > 0 && nextHeight > 0 && (nextWidth !== width || nextHeight !== height)) {
+          width = nextWidth;
+          height = nextHeight;
+          needsSize = true;
+        }
+        schedule();
+      } else {
         stop();
         resetPointer();
       }
     },
     setRevealed(next: boolean) {
-      if (!next || revealed) return;
+      if (!next || revealed || disposed) return;
       revealed = true;
       if (active && !openingCompleted) schedule();
     },

@@ -505,3 +505,21 @@ it('keeps all four original responsive images, links and labels in server HTML',
   }
   assert.doesNotMatch(html, /<link [^>]*(?:\.glb|glasses-(?:product|lenses)\.webp)/i);
 });
+
+
+describe('Project preview build mode configuration', () => {
+  it('verifies NEXT_PUBLIC_PROJECT_PREVIEW_MODE is valid (unset, auto, or economy)', () => {
+    const validModes = new Set(['', 'auto', 'economy']);
+    const { config } = JSON.parse(fs.readFileSync('.next/required-server-files.json', 'utf8'));
+    const builtRaw = (config?.env?.PROJECT_PREVIEW_MODE_RAW ?? '').trim();
+    assert.ok(
+      validModes.has(builtRaw),
+      `Invalid build-time NEXT_PUBLIC_PROJECT_PREVIEW_MODE="${builtRaw}". Expected unset, "auto", or "economy".`
+    );
+    const runtimeRaw = (process.env.NEXT_PUBLIC_PROJECT_PREVIEW_MODE ?? '').trim();
+    assert.ok(
+      validModes.has(runtimeRaw),
+      `Invalid NEXT_PUBLIC_PROJECT_PREVIEW_MODE="${runtimeRaw}". Expected unset, "auto", or "economy".`
+    );
+  });
+});
